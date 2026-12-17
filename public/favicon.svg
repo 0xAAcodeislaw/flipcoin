@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="coinGrad" cx="35%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#f8d8bc"/>
+      <stop offset="55%" stop-color="#df9e72"/>
+      <stop offset="100%" stop-color="#a5633a"/>
+    </radialGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="#8f5330"/>
+  <circle cx="32" cy="32" r="28" fill="url(#coinGrad)"/>
+  <circle cx="32" cy="32" r="24" fill="none" stroke="#8a5030" stroke-opacity="0.45" stroke-width="1.5"/>
+  <text x="32" y="38" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="800" fill="#703e22">1¢</text>
+</svg>

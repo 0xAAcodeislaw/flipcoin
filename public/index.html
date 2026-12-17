@@ -1,0 +1,1788 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<title>FlipCoin</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="preload" as="image" href="./assets/heads.png">
+<link rel="preload" as="image" href="./assets/tails.png">
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#121212;
+    --card:#222222;
+    --card-border:rgba(255,255,255,0.08);
+    --track:#343438;
+    --blue:#5b8edf;
+    --bar-blue:#6d9de5;
+    --mint:#7ae1c3;
+    --bar-mint:#89e8d2;
+    --text:#f2f2f7;
+    --muted:#9a9aa2;
+    --coin:clamp(210px,44vmin,310px);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    min-height:100dvh;
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    overflow-x:hidden;
+    overflow-y:auto;
+    padding:calc(env(safe-area-inset-top,0px) + 72px) 20px calc(env(safe-area-inset-bottom,0px) + 28px);
+    user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .topbar{
+    position:fixed;
+    top:0;
+    left:0;
+    right:0;
+    z-index:20;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:calc(env(safe-area-inset-top,0px) + 18px) 22px 12px;
+    pointer-events:none;
+  }
+  .brand{
+    font-size:25px;
+    font-weight:700;
+    letter-spacing:-0.3px;
+    color:var(--blue);
+    pointer-events:auto;
+  }
+  .controls{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    pointer-events:auto;
+  }
+  .icon-btn{
+    position:relative;
+    width:38px;
+    height:38px;
+    border-radius:50%;
+    border:1px solid var(--card-border);
+    background:rgba(255,255,255,0.06);
+    color:var(--text);
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    pointer-events:auto;
+    transition:background .18s ease,color .18s ease,transform .15s ease,opacity .18s ease;
+  }
+  .icon-btn:hover{background:rgba(255,255,255,0.12)}
+  .icon-btn:active{transform:scale(0.94)}
+  .icon-btn[aria-pressed="false"]{color:#66666e;opacity:0.75}
+  .icon-btn svg{width:18px;height:18px;display:block}
+  .ios-haptic-input{
+    position:fixed;
+    bottom:0;
+    left:0;
+    width:1px;
+    height:1px;
+    margin:0;
+    padding:0;
+    opacity:0.001;
+    pointer-events:none;
+    border:0;
+  }
+  .haptic-overlay{
+    position:absolute;
+    inset:0;
+    z-index:5;
+    border-radius:50%;
+    cursor:pointer;
+    display:none;
+  }
+  .ios-haptics-on .haptic-overlay{display:block}
+  .wrap.busy .haptic-overlay{pointer-events:none}
+
+  .stage{
+    width:100%;
+    max-width:480px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:clamp(14px,2.4vh,24px);
+    margin:auto 0;
+  }
+  .result{
+    min-height:1.05em;
+    font-size:clamp(44px,10vmin,64px);
+    font-weight:800;
+    letter-spacing:-1px;
+    line-height:1.05;
+    color:var(--muted);
+    transition:color .18s ease;
+  }
+  .result.heads{color:var(--blue)}
+  .result.tails{color:var(--mint)}
+  .result.flipping{animation:pulse 1s ease-in-out infinite}
+  .result.pop{animation:pop .42s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+  @keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+
+  .coin-area{
+    position:relative;
+    width:var(--coin);
+    height:calc(var(--coin) + 34px);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-start;
+    padding-top:4px;
+  }
+  .wrap{
+    position:relative;
+    width:var(--coin);
+    height:var(--coin);
+    perspective:1100px;
+    cursor:pointer;
+    outline:none;
+    touch-action:manipulation;
+  }
+  .wrap:focus-visible .coin-shell{
+    outline:2px solid var(--blue);
+    outline-offset:8px;
+    border-radius:50%;
+  }
+  .coin-shell{
+    width:100%;
+    height:100%;
+    transform-style:preserve-3d;
+    will-change:transform;
+  }
+  .coin{
+    position:relative;
+    width:100%;
+    height:100%;
+    transform-style:preserve-3d;
+    will-change:transform;
+  }
+  .edge{
+    position:absolute;
+    inset:1.5px;
+    border-radius:50%;
+    pointer-events:none;
+    backface-visibility:visible;
+  }
+  .face{
+    position:absolute;
+    inset:0;
+    border-radius:50%;
+    overflow:hidden;
+    backface-visibility:hidden;
+    -webkit-backface-visibility:hidden;
+    background:radial-gradient(circle at 36% 28%,#f6d5b8 0%,#dc9e72 56%,#a5643d 100%);
+    box-shadow:inset 0 0 0 1px rgba(255,228,198,0.22);
+  }
+  .face.front{transform:translateZ(5px)}
+  .face.back{transform:rotateX(180deg) translateZ(5px)}
+  .face img{
+    width:100%;
+    height:100%;
+    display:block;
+    object-fit:cover;
+    border-radius:50%;
+    pointer-events:none;
+    -webkit-user-drag:none;
+  }
+  .glint{
+    position:absolute;
+    inset:0;
+    border-radius:50%;
+    pointer-events:none;
+    opacity:0;
+    background:linear-gradient(125deg,transparent 24%,rgba(255,244,228,0.42) 48%,rgba(255,255,255,0.12) 56%,transparent 74%);
+    mix-blend-mode:screen;
+  }
+  .shadow{
+    position:absolute;
+    bottom:4px;
+    left:50%;
+    width:72%;
+    height:22px;
+    transform:translateX(-50%) scale(1);
+    border-radius:50%;
+    background:radial-gradient(ellipse at center,rgba(0,0,0,0.68) 0%,rgba(0,0,0,0.28) 52%,transparent 76%);
+    filter:blur(6px);
+    opacity:0.75;
+    pointer-events:none;
+    will-change:transform,opacity;
+  }
+
+  .hint{
+    margin:-6px 0 0;
+    font-size:13px;
+    color:var(--muted);
+    opacity:0.78;
+    transition:opacity .35s ease;
+  }
+  .hint.subtle{opacity:0.28}
+
+  .card{
+    width:100%;
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:26px;
+    padding:24px 24px 16px;
+    box-shadow:0 20px 44px rgba(0,0,0,0.45);
+  }
+  .stats{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    gap:20px;
+  }
+  .stat-col.tails{text-align:right}
+  .num{
+    font-size:clamp(34px,7.5vmin,40px);
+    font-weight:700;
+    line-height:1.05;
+    font-variant-numeric:tabular-nums;
+    transition:transform .16s cubic-bezier(.2,1.4,.4,1);
+  }
+  .stat-col.heads .num{color:var(--blue)}
+  .stat-col.tails .num{color:var(--mint)}
+  .label{
+    font-size:18px;
+    font-weight:500;
+    margin-top:3px;
+    color:var(--text);
+  }
+
+  .bar{
+    display:flex;
+    height:12px;
+    border-radius:999px;
+    background:var(--track);
+    overflow:hidden;
+    margin:20px 0 16px;
+  }
+  .seg{
+    height:100%;
+    width:0%;
+    transition:width .45s cubic-bezier(.2,.8,.2,1),opacity .25s ease;
+  }
+  .seg.heads{background:var(--bar-blue)}
+  .seg.tails{background:var(--bar-mint)}
+  .bar.empty .seg{opacity:0}
+
+  .total{
+    text-align:center;
+    font-size:16px;
+    font-weight:500;
+    color:#e0e0e6;
+    font-variant-numeric:tabular-nums;
+  }
+  .meta-row{
+    margin-top:8px;
+    min-height:20px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:10px;
+    flex-wrap:wrap;
+    font-size:12px;
+    color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .meta-row.hidden{display:none}
+  .dots{
+    display:inline-flex;
+    align-items:center;
+    gap:4px;
+  }
+  .dot{
+    width:7px;
+    height:7px;
+    border-radius:50%;
+    opacity:0.9;
+  }
+  .dot.h{background:var(--blue)}
+  .dot.t{background:var(--mint)}
+  .dot.latest{transform:scale(1.25);opacity:1}
+
+  .reset{
+    display:block;
+    margin:8px auto 0;
+    background:none;
+    border:0;
+    color:var(--blue);
+    font-size:16px;
+    font-weight:600;
+    padding:9px 18px;
+    border-radius:12px;
+    cursor:pointer;
+    transition:background .18s ease,opacity .2s ease;
+  }
+  .reset:hover{background:rgba(91,142,223,0.12)}
+  .reset:disabled{opacity:0.35;pointer-events:none}
+
+  .badge-dot{
+    position:absolute;
+    top:4px;
+    right:4px;
+    width:7px;
+    height:7px;
+    border-radius:50%;
+    background:var(--mint);
+    box-shadow:0 0 0 2px #1a1a1d;
+    display:none;
+  }
+  .cloud-on .badge-dot{display:block}
+
+  .source-pill{
+    margin-top:-4px;
+    background:rgba(255,255,255,0.03);
+    border:1px solid rgba(255,255,255,0.07);
+    color:var(--muted);
+    font-size:12px;
+    line-height:1.2;
+    padding:7px 14px;
+    border-radius:999px;
+    cursor:pointer;
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    max-width:100%;
+    transition:background .18s ease,color .18s ease,border-color .18s ease;
+  }
+  .source-pill:hover{background:rgba(255,255,255,0.07);color:var(--text)}
+  .source-pill .dot-ind{
+    width:6px;
+    height:6px;
+    border-radius:50%;
+    background:var(--blue);
+    flex-shrink:0;
+  }
+  .source-pill.cloud .dot-ind{background:var(--mint)}
+  .source-pill.fallback .dot-ind{background:#f5b942}
+  .source-pill span:last-child{
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+
+  .modal-backdrop{
+    position:fixed;
+    inset:0;
+    z-index:50;
+    background:rgba(0,0,0,0.72);
+    backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    padding:16px;
+  }
+  .modal-backdrop.open{
+    display:flex;
+  }
+  .modal-sheet{
+    position:relative;
+    z-index:1;
+    width:100%;
+    max-width:480px;
+    max-height:85dvh;
+    overflow-y:auto;
+    background:#1b1b1e;
+    border:1px solid rgba(255,255,255,0.1);
+    border-radius:24px;
+    padding:20px 20px 22px;
+    box-shadow:0 24px 60px rgba(0,0,0,0.65);
+    user-select:text;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(255,255,255,0.18) transparent;
+  }
+  .modal-sheet::-webkit-scrollbar{width:6px}
+  .modal-sheet::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.18);border-radius:999px}
+  .modal-sheet::-webkit-scrollbar-track{background:transparent}
+  .modal-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:16px;
+  }
+  .modal-title{
+    font-size:18px;
+    font-weight:700;
+    color:var(--text);
+  }
+  .modal-close{
+    width:32px;
+    height:32px;
+    border-radius:50%;
+    border:1px solid rgba(255,255,255,0.08);
+    background:rgba(255,255,255,0.05);
+    color:var(--muted);
+    font-size:18px;
+    line-height:1;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+  }
+  .modal-close:hover{background:rgba(255,255,255,0.12);color:var(--text)}
+
+  .lab-sec{
+    background:rgba(255,255,255,0.03);
+    border:1px solid rgba(255,255,255,0.07);
+    border-radius:16px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+  .lab-sec:last-child{margin-bottom:0}
+  .lab-sec-title{
+    font-size:13px;
+    font-weight:600;
+    color:var(--text);
+    margin:0 0 10px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+  }
+  .seg-ctrl{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:6px;
+    background:#121214;
+    padding:4px;
+    border-radius:12px;
+    border:1px solid rgba(255,255,255,0.06);
+  }
+  .seg-opt{
+    border:0;
+    background:transparent;
+    color:var(--muted);
+    font-size:13px;
+    font-weight:600;
+    padding:8px 10px;
+    border-radius:9px;
+    cursor:pointer;
+    transition:background .16s ease,color .16s ease;
+  }
+  .seg-opt.active{
+    background:#2a2a30;
+    color:var(--text);
+  }
+  .seg-opt.active[data-mode="cloud"]{color:var(--mint)}
+  .lab-desc{
+    margin:9px 0 0;
+    font-size:12px;
+    line-height:1.5;
+    color:var(--muted);
+  }
+  .trace-box{
+    margin-top:10px;
+    padding:10px 12px;
+    border-radius:11px;
+    background:#131316;
+    border:1px solid rgba(255,255,255,0.06);
+    font-size:12px;
+    line-height:1.55;
+    color:#d6d6dc;
+  }
+  .trace-tags{
+    display:flex;
+    flex-wrap:wrap;
+    gap:5px;
+    margin-top:6px;
+  }
+  .trace-tag{
+    font-size:11px;
+    padding:2px 7px;
+    border-radius:6px;
+    background:rgba(91,142,223,0.14);
+    color:#9abcf2;
+  }
+  .trace-tag.cloud{background:rgba(122,225,195,0.14);color:var(--mint)}
+  .trace-mono{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+    font-size:11px;
+    color:var(--muted);
+  }
+
+  .sim-bar{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .sim-counts{
+    display:flex;
+    gap:4px;
+    background:#121214;
+    padding:3px;
+    border-radius:10px;
+    border:1px solid rgba(255,255,255,0.06);
+    flex:1;
+  }
+  .sim-cnt{
+    flex:1;
+    border:0;
+    background:transparent;
+    color:var(--muted);
+    font-size:12px;
+    font-weight:600;
+    padding:7px 6px;
+    border-radius:8px;
+    cursor:pointer;
+    font-variant-numeric:tabular-nums;
+  }
+  .sim-cnt.active{background:#2a2a30;color:var(--text)}
+  .sim-run{
+    border:0;
+    background:var(--blue);
+    color:#fff;
+    font-size:13px;
+    font-weight:600;
+    padding:9px 14px;
+    border-radius:10px;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .sim-run:hover{filter:brightness(1.08)}
+  .sim-run:disabled{opacity:0.55;cursor:not-allowed}
+
+  .chart-wrap{
+    margin-top:12px;
+    background:#131316;
+    border:1px solid rgba(255,255,255,0.06);
+    border-radius:12px;
+    padding:8px;
+  }
+  #fairnessChart{
+    width:100%;
+    height:132px;
+    display:block;
+  }
+  .sim-grid{
+    margin-top:10px;
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+  }
+  .sim-stat{
+    background:#131316;
+    border:1px solid rgba(255,255,255,0.06);
+    border-radius:10px;
+    padding:8px 10px;
+    font-size:12px;
+    color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .sim-stat b{
+    display:block;
+    margin-top:2px;
+    font-size:14px;
+    color:var(--text);
+  }
+  .sim-stat b.blue{color:var(--blue)}
+  .sim-stat b.mint{color:var(--mint)}
+  .sim-verdict{
+    margin-top:8px;
+    font-size:12px;
+    padding:8px 10px;
+    border-radius:10px;
+    background:#131316;
+    border:1px solid rgba(255,255,255,0.06);
+    color:var(--muted);
+    line-height:1.45;
+    font-variant-numeric:tabular-nums;
+  }
+  .sim-verdict.pass{color:var(--mint);border-color:rgba(122,225,195,0.25)}
+  .sim-verdict.warn{color:#f5b942;border-color:rgba(245,185,66,0.25)}
+
+  @media (max-width:520px){
+    .modal-backdrop{align-items:flex-end;padding:0}
+    .modal-sheet{border-radius:24px 24px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 20px)}
+  }
+
+  @media (max-height:700px){
+    body{padding-top:calc(env(safe-area-inset-top,0px) + 58px);padding-bottom:18px}
+    .stage{gap:10px}
+    .card{padding:18px 20px 12px}
+    .bar{margin:14px 0 12px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .result.flipping,.result.pop{animation:none}
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">FlipCoin</div>
+  <div class="controls">
+    <button class="icon-btn" id="geekBtn" type="button" aria-label="Open Geek Lab" title="Randomness &amp; Fairness Lab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 3h6"></path>
+        <path d="M10 3v6l-5.2 9.4A1.5 1.5 0 0 0 6.1 20.5h11.8a1.5 1.5 0 0 0 1.3-2.1L14 9V3"></path>
+        <path d="M7.5 15h9"></path>
+      </svg>
+      <span class="badge-dot" aria-hidden="true"></span>
+    </button>
+    <button class="icon-btn" id="hapticBtn" type="button" aria-label="Toggle vibration" aria-pressed="true" title="Toggle vibration">
+      <svg id="iconHapticOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="7" y="4" width="10" height="16" rx="2"></rect>
+        <path d="M3 8v8"></path>
+        <path d="M21 8v8"></path>
+      </svg>
+      <svg id="iconHapticOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <rect x="7" y="4" width="10" height="16" rx="2"></rect>
+        <line x1="3" y1="3" x2="21" y2="21"></line>
+      </svg>
+      <label for="iosHapticInput" class="haptic-overlay" aria-hidden="true"></label>
+    </button>
+    <button class="icon-btn" id="muteBtn" type="button" aria-label="Toggle sound" aria-pressed="true" title="Toggle sound">
+      <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <svg id="iconSoundOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <line x1="23" y1="9" x2="17" y2="15"></line>
+        <line x1="17" y1="9" x2="23" y2="15"></line>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<main class="stage">
+  <div id="result" class="result" aria-live="polite">Ready?</div>
+
+  <div class="coin-area">
+    <div class="wrap" id="wrap" role="button" tabindex="0" aria-label="Flip coin">
+      <div class="coin-shell" id="shell">
+        <div class="coin" id="coin">
+          <div class="face front">
+            <img src="./assets/heads.png" alt="Heads - 2018 Lincoln Penny" width="512" height="512" draggable="false">
+            <div class="glint" id="glintFront"></div>
+          </div>
+          <div class="face back">
+            <img src="./assets/tails.png" alt="Tails - One Cent Shield" width="512" height="512" draggable="false">
+            <div class="glint" id="glintBack"></div>
+          </div>
+        </div>
+      </div>
+      <label for="iosHapticInput" class="haptic-overlay" id="coinHapticOverlay" aria-hidden="true"></label>
+    </div>
+    <div class="shadow" id="shadow"></div>
+  </div>
+
+  <p class="hint" id="hint">Tap the coin or press Space</p>
+
+  <section class="card" aria-label="Flip statistics">
+    <div class="stats">
+      <div class="stat-col heads">
+        <div class="num" id="heads">0</div>
+        <div class="label">Heads</div>
+      </div>
+      <div class="stat-col tails">
+        <div class="num" id="tails">0</div>
+        <div class="label">Tails</div>
+      </div>
+    </div>
+    <div class="bar empty" id="bar">
+      <div class="seg heads" id="barHeads"></div>
+      <div class="seg tails" id="barTails"></div>
+    </div>
+    <div class="total" id="total">Total Flips: 0</div>
+    <div class="meta-row hidden" id="metaRow">
+      <span id="pctText"></span>
+      <span class="dots" id="historyDots" aria-label="Recent 10 flips"></span>
+    </div>
+    <button class="reset" id="reset" type="button">Reset counter</button>
+  </section>
+  <button class="source-pill" id="sourcePill" type="button" title="Open Randomness &amp; Fairness Lab">
+    <span class="dot-ind" aria-hidden="true"></span>
+    <span id="sourcePillText">Local CSPRNG · 硬件熵池</span>
+  </button>
+</main>
+
+<div class="modal-backdrop" id="geekModal" aria-hidden="true">
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="geekModalTitle">
+    <div class="modal-head">
+      <div class="modal-title" id="geekModalTitle">随机性与公平性实验室</div>
+      <button class="modal-close" id="geekClose" type="button" aria-label="Close">×</button>
+    </div>
+
+    <div class="lab-sec">
+      <div class="lab-sec-title">
+        <span>随机源引擎</span>
+        <span class="trace-mono" id="modeBadge">CSPRNG</span>
+      </div>
+      <div class="seg-ctrl" role="tablist" aria-label="Randomness source mode">
+        <button class="seg-opt active" type="button" data-mode="local" id="modeLocalBtn">本地加密 (CSPRNG)</button>
+        <button class="seg-opt" type="button" data-mode="cloud" id="modeCloudBtn">云端真随机 (TRNG)</button>
+      </div>
+      <p class="lab-desc" id="modeDesc">调用设备系统内核硬件熵池（热噪声/抖动）并经 1-bit 无偏提取，零延迟且离线可用。</p>
+      <div class="trace-box" id="traceBox">
+        <div id="traceSummary">尚无本次会话抛掷记录，点击硬币即可查看实时熵指纹。</div>
+        <div class="trace-tags" id="traceTags"></div>
+      </div>
+    </div>
+
+    <div class="lab-sec">
+      <div class="lab-sec-title">
+        <span>公平性自检（大数定律 &amp; 卡方检验）</span>
+        <span class="trace-mono" id="simTimeText"></span>
+      </div>
+      <div class="sim-bar">
+        <div class="sim-counts" role="group" aria-label="Simulation count">
+          <button class="sim-cnt" type="button" data-n="1000">1,000</button>
+          <button class="sim-cnt active" type="button" data-n="10000">10,000</button>
+          <button class="sim-cnt" type="button" data-n="100000">100,000</button>
+        </div>
+        <button class="sim-run" id="simRunBtn" type="button">开始检验</button>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="fairnessChart"></canvas>
+      </div>
+      <div class="sim-grid">
+        <div class="sim-stat">Heads<b class="blue" id="simHeads">-</b></div>
+        <div class="sim-stat">Tails<b class="mint" id="simTails">-</b></div>
+        <div class="sim-stat">最长连胜<b id="simStreak">-</b></div>
+        <div class="sim-stat">卡方 χ² / p-value<b id="simChi">-</b></div>
+      </div>
+      <div class="sim-verdict" id="simVerdict">使用与主页同源的 1-bit 无偏加密随机源进行批量检验（不影响你的手动抛掷计数）。</div>
+    </div>
+  </div>
+</div>
+<input type="checkbox" switch id="iosHapticInput" class="ios-haptic-input" tabindex="-1" aria-hidden="true">
+<label for="iosHapticInput" id="iosHapticLabel" class="ios-haptic-input" aria-hidden="true"></label>
+
+<script>
+(function () {
+  var STORAGE_KEY = "flipcoin.v2";
+  var LEGACY_KEY = "flipcoin.v1";
+
+  var headsEl = document.getElementById("heads");
+  var tailsEl = document.getElementById("tails");
+  var barEl = document.getElementById("bar");
+  var barH = document.getElementById("barHeads");
+  var barT = document.getElementById("barTails");
+  var totalEl = document.getElementById("total");
+  var metaRow = document.getElementById("metaRow");
+  var pctText = document.getElementById("pctText");
+  var historyDots = document.getElementById("historyDots");
+  var resultEl = document.getElementById("result");
+  var hintEl = document.getElementById("hint");
+  var wrap = document.getElementById("wrap");
+  var shell = document.getElementById("shell");
+  var coin = document.getElementById("coin");
+  var shadow = document.getElementById("shadow");
+  var glintFront = document.getElementById("glintFront");
+  var glintBack = document.getElementById("glintBack");
+  var resetBtn = document.getElementById("reset");
+  var geekBtn = document.getElementById("geekBtn");
+  var sourcePill = document.getElementById("sourcePill");
+  var sourcePillText = document.getElementById("sourcePillText");
+  var geekModal = document.getElementById("geekModal");
+  var geekClose = document.getElementById("geekClose");
+  var modeLocalBtn = document.getElementById("modeLocalBtn");
+  var modeCloudBtn = document.getElementById("modeCloudBtn");
+  var modeBadge = document.getElementById("modeBadge");
+  var modeDesc = document.getElementById("modeDesc");
+  var traceSummary = document.getElementById("traceSummary");
+  var traceTags = document.getElementById("traceTags");
+  var simCountBtns = document.querySelectorAll(".sim-cnt");
+  var simRunBtn = document.getElementById("simRunBtn");
+  var simTimeText = document.getElementById("simTimeText");
+  var fairnessChart = document.getElementById("fairnessChart");
+  var simHeads = document.getElementById("simHeads");
+  var simTails = document.getElementById("simTails");
+  var simStreak = document.getElementById("simStreak");
+  var simChi = document.getElementById("simChi");
+  var simVerdict = document.getElementById("simVerdict");
+  var hapticBtn = document.getElementById("hapticBtn");
+  var iconHapticOn = document.getElementById("iconHapticOn");
+  var iconHapticOff = document.getElementById("iconHapticOff");
+  var muteBtn = document.getElementById("muteBtn");
+  var iconOn = document.getElementById("iconSoundOn");
+  var iconOff = document.getElementById("iconSoundOff");
+  var iosHapticLabel = document.getElementById("iosHapticLabel");
+
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var vibrateFn =
+    (typeof navigator.vibrate === "function" && navigator.vibrate.bind(navigator)) ||
+    (typeof navigator.webkitVibrate === "function" && navigator.webkitVibrate.bind(navigator)) ||
+    null;
+  var isIOSLike = !vibrateFn && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || navigator.maxTouchPoints > 0);
+
+  // Build 9 metallic edge slices between -4px and +4px so the coin has genuine 3D thickness
+  (function buildCoinEdge() {
+    var frag = document.createDocumentFragment();
+    var backFace = coin.querySelector(".face.back");
+    for (var z = -4; z <= 4; z += 1) {
+      var slice = document.createElement("div");
+      slice.className = "edge";
+      var tone = (z % 2 === 0) ? "#9c6340" : "#c98c63";
+      slice.style.background = tone;
+      slice.style.transform = "translateZ(" + z + "px)";
+      frag.appendChild(slice);
+    }
+    coin.insertBefore(frag, backFace);
+  })();
+
+  function loadState() {
+    var state = { heads: 0, tails: 0, lastResult: null, history: [], muted: false, haptics: true, rngMode: "local" };
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Number.isInteger(parsed.heads) && parsed.heads >= 0) state.heads = parsed.heads;
+        if (Number.isInteger(parsed.tails) && parsed.tails >= 0) state.tails = parsed.tails;
+        if (parsed.lastResult === "heads" || parsed.lastResult === "tails") state.lastResult = parsed.lastResult;
+        if (Array.isArray(parsed.history)) {
+          state.history = parsed.history.filter(function (v) { return v === "h" || v === "t"; }).slice(-10);
+        }
+        if (typeof parsed.muted === "boolean") state.muted = parsed.muted;
+        if (typeof parsed.haptics === "boolean") state.haptics = parsed.haptics;
+        if (parsed.rngMode === "local" || parsed.rngMode === "cloud") state.rngMode = parsed.rngMode;
+        return state;
+      }
+      var legacyRaw = localStorage.getItem(LEGACY_KEY);
+      if (legacyRaw) {
+        var legacy = JSON.parse(legacyRaw);
+        if (Number.isInteger(legacy.heads) && legacy.heads >= 0) state.heads = legacy.heads;
+        if (Number.isInteger(legacy.tails) && legacy.tails >= 0) state.tails = legacy.tails;
+      }
+    } catch (err) {}
+    return state;
+  }
+
+  var state = loadState();
+  var currentAngle = state.lastResult === "tails" ? 180 : 0;
+  var busy = false;
+  var audioCtx = null;
+  var masterGain = null;
+  var lastTrace = null;
+  var simCount = 10000;
+  var simRunning = false;
+
+  function persist() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (err) {}
+  }
+
+  // Strictly unbiased 32-bit cryptographic random integer
+  function cryptoUint32() {
+    var buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0];
+  }
+
+  // Rejection-sampled unbiased integer in [0, bound)
+  function randomInt(bound) {
+    var limit = Math.floor(0x100000000 / bound) * bound;
+    var val;
+    do {
+      val = cryptoUint32();
+    } while (val >= limit);
+    return val % bound;
+  }
+
+  function initAudioGraph() {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) {
+      if (navigator.audioSession && "type" in navigator.audioSession) {
+        try { navigator.audioSession.type = "playback"; } catch (err) {}
+      }
+      audioCtx = new Ctx();
+      var compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.value = -14;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 4;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.15;
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.95;
+      masterGain.connect(compressor);
+      compressor.connect(audioCtx.destination);
+    }
+    return audioCtx;
+  }
+
+  function unlockAudio() {
+    var ctx = initAudioGraph();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(function () {});
+    }
+    try {
+      var buf = ctx.createBuffer(1, 1, ctx.sampleRate);
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch (err) {}
+  }
+
+  function withAudio(fn) {
+    if (state.muted) return;
+    var ctx = initAudioGraph();
+    if (!ctx || !masterGain) return;
+    if (ctx.state === "running") {
+      fn(ctx, masterGain);
+      return;
+    }
+    ctx.resume().then(function () {
+      if (!state.muted && ctx.state === "running") {
+        fn(ctx, masterGain);
+      }
+    }).catch(function () {});
+  }
+
+  function playTossSound() {
+    withAudio(function (ctx, dest) {
+      var now = ctx.currentTime;
+      // 4 inharmonic metallic partials with subtle 14Hz spin shimmer
+      var freqs = [2450, 4180, 6320, 8950];
+      var gains = [0.42, 0.26, 0.15, 0.07];
+
+      var lfo = ctx.createOscillator();
+      var lfoGain = ctx.createGain();
+      lfo.frequency.setValueAtTime(14, now);
+      lfoGain.gain.setValueAtTime(0.18, now);
+      lfo.connect(lfoGain);
+
+      var shimmerBus = ctx.createGain();
+      shimmerBus.gain.setValueAtTime(1, now);
+      lfoGain.connect(shimmerBus.gain);
+      shimmerBus.connect(dest);
+      lfo.start(now);
+      lfo.stop(now + 0.42);
+
+      for (var i = 0; i < freqs.length; i++) {
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freqs[i], now);
+        osc.frequency.exponentialRampToValueAtTime(freqs[i] * 0.99, now + 0.40);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(gains[i], now + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.40 - i * 0.04);
+        osc.connect(g);
+        g.connect(shimmerBus);
+        osc.start(now);
+        osc.stop(now + 0.42);
+      }
+
+      // 25ms crisp thumb-flick transient
+      var sampleLen = Math.floor(ctx.sampleRate * 0.025);
+      var noiseBuf = ctx.createBuffer(1, sampleLen, ctx.sampleRate);
+      var ch = noiseBuf.getChannelData(0);
+      for (var j = 0; j < sampleLen; j++) {
+        ch[j] = ((cryptoUint32() / 0xffffffff) * 2 - 1) * (1 - j / sampleLen);
+      }
+      var src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      var filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 2800;
+      filter.Q.value = 1.4;
+      var ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.45, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+      src.connect(filter);
+      filter.connect(ng);
+      ng.connect(dest);
+      src.start(now);
+    });
+  }
+
+  function playLandSound(strength) {
+    withAudio(function (ctx, dest) {
+      var now = ctx.currentTime;
+      var s = strength || 1;
+
+      // Table impact thump
+      var thump = ctx.createOscillator();
+      var tg = ctx.createGain();
+      thump.type = "sine";
+      thump.frequency.setValueAtTime(260, now);
+      thump.frequency.exponentialRampToValueAtTime(95, now + 0.065);
+      tg.gain.setValueAtTime(0.0001, now);
+      tg.gain.linearRampToValueAtTime(0.46 * s, now + 0.002);
+      tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+      thump.connect(tg);
+      tg.connect(dest);
+      thump.start(now);
+      thump.stop(now + 0.07);
+
+      // Metallic clink overtones
+      var freqs = [1950, 3380, 5210];
+      var gains = [0.34 * s, 0.21 * s, 0.11 * s];
+      var types = ["triangle", "sine", "sine"];
+      for (var i = 0; i < freqs.length; i++) {
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = types[i];
+        osc.frequency.setValueAtTime(freqs[i], now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(gains[i], now + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      }
+    });
+  }
+
+  function playRevealSound(isTails) {
+    withAudio(function (ctx, dest) {
+      var now = ctx.currentTime;
+      var notes = isTails ? [784.0, 987.8] : [1046.5, 1318.5];
+      for (var i = 0; i < notes.length; i++) {
+        var t0 = now + i * 0.055;
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(notes[i], t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.24, t0 + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(t0);
+        osc.stop(t0 + 0.23);
+      }
+    });
+  }
+
+  function playTogglePing() {
+    withAudio(function (ctx, dest) {
+      var now = ctx.currentTime;
+      var osc = ctx.createOscillator();
+      var g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(2600, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.25, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    });
+  }
+
+  function triggerHaptic(kind) {
+    if (!state.haptics) return;
+    if (vibrateFn) {
+      var pattern = 45;
+      if (kind === "heads") {
+        pattern = [90, 50, 130];
+      } else if (kind === "tails") {
+        pattern = [75, 45, 75, 45, 115];
+      }
+      try {
+        vibrateFn(0);
+        vibrateFn(pattern);
+      } catch (err) {}
+    } else if (iosHapticLabel) {
+      try { iosHapticLabel.click(); } catch (err) {}
+    }
+  }
+
+  function updateControlUI() {
+    var soundOn = !state.muted;
+    muteBtn.setAttribute("aria-pressed", String(soundOn));
+    iconOn.style.display = soundOn ? "block" : "none";
+    iconOff.style.display = soundOn ? "none" : "block";
+
+    hapticBtn.setAttribute("aria-pressed", String(state.haptics));
+    iconHapticOn.style.display = state.haptics ? "block" : "none";
+    iconHapticOff.style.display = state.haptics ? "none" : "block";
+
+    document.body.classList.toggle("ios-haptics-on", Boolean(state.haptics && isIOSLike));
+    document.body.classList.toggle("cloud-on", state.rngMode === "cloud");
+    updateModeUI();
+  }
+
+  function updateModeUI() {
+    var isCloud = state.rngMode === "cloud";
+    modeLocalBtn.classList.toggle("active", !isCloud);
+    modeCloudBtn.classList.toggle("active", isCloud);
+    modeBadge.textContent = isCloud ? "CLOUD TRNG" : "CSPRNG";
+    modeDesc.textContent = isCloud
+      ? "通过 Cloudflare Worker 并行采集 drand 分布式信标与 RANDOM.ORG 大气噪声，结合边缘熵 SHA-256 白化；超时或断网自动回落本地。"
+      : "调用设备系统内核硬件熵池（热噪声/抖动）并经 1-bit 无偏提取，零延迟且离线可用。";
+    renderTraceUI();
+  }
+
+  function renderTraceUI() {
+    if (!lastTrace) {
+      if (state.rngMode === "cloud") {
+        sourcePill.className = "source-pill cloud";
+        sourcePillText.textContent = "Cloud TRNG · drand + 大气噪声";
+      } else {
+        sourcePill.className = "source-pill";
+        sourcePillText.textContent = "Local CSPRNG · 硬件熵池";
+      }
+      traceSummary.textContent = "尚无本次会话抛掷记录，点击硬币即可查看实时熵指纹。";
+      traceTags.innerHTML = "";
+      return;
+    }
+
+    if (lastTrace.mode === "cloud") {
+      sourcePill.className = "source-pill cloud";
+      var hasDrand = lastTrace.sources.indexOf("drand-quicknet") !== -1;
+      var hasOrg = lastTrace.sources.indexOf("random.org-atmospheric") !== -1;
+      var labelParts = ["Cloud TRNG"];
+      if (hasDrand && lastTrace.drandRound) {
+        labelParts.push("drand #" + lastTrace.drandRound);
+      } else if (hasOrg) {
+        labelParts.push("random.org");
+      }
+      if (lastTrace.colo) labelParts.push(lastTrace.colo);
+      if (typeof lastTrace.latencyMs === "number") labelParts.push(lastTrace.latencyMs + "ms");
+      sourcePillText.textContent = labelParts.join(" · ");
+
+      var roundPart = lastTrace.drandRound ? " · drand #" + lastTrace.drandRound : "";
+      traceSummary.innerHTML =
+        "结果：<b>" + (lastTrace.isTails ? "Tails" : "Heads") + "</b> · 节点 " +
+        (lastTrace.colo || "EDGE") + " (" + lastTrace.latencyMs + "ms)" + roundPart +
+        "<br><span class=\"trace-mono\">SHA-256 指纹: 0x" + lastTrace.entropyHex + "</span>";
+    } else if (lastTrace.mode === "fallback") {
+      sourcePill.className = "source-pill fallback";
+      sourcePillText.textContent = "Local Fallback · 网络超时已回落";
+      traceSummary.innerHTML =
+        "结果：<b>" + (lastTrace.isTails ? "Tails" : "Heads") + "</b> · 云端超时/离线，已无缝回落本地 CSPRNG" +
+        "<br><span class=\"trace-mono\">采样指纹: 0x" + lastTrace.entropyHex + "</span>";
+    } else {
+      sourcePill.className = "source-pill";
+      sourcePillText.textContent = "Local CSPRNG · 0x" + lastTrace.entropyHex;
+      traceSummary.innerHTML =
+        "结果：<b>" + (lastTrace.isTails ? "Tails" : "Heads") + "</b> · 本地系统硬件熵池直出" +
+        "<br><span class=\"trace-mono\">采样指纹: 0x" + lastTrace.entropyHex + "</span>";
+    }
+
+    traceTags.innerHTML = "";
+    for (var i = 0; i < lastTrace.sources.length; i++) {
+      var tag = document.createElement("span");
+      tag.className = "trace-tag" + (lastTrace.mode === "cloud" ? " cloud" : "");
+      tag.textContent = lastTrace.sources[i];
+      traceTags.appendChild(tag);
+    }
+  }
+
+  function renderResultHeader(pop) {
+    if (state.lastResult === "heads") {
+      resultEl.textContent = "Heads!";
+      resultEl.className = "result heads";
+    } else if (state.lastResult === "tails") {
+      resultEl.textContent = "Tails!";
+      resultEl.className = "result tails";
+    } else {
+      resultEl.textContent = "Ready?";
+      resultEl.className = "result";
+    }
+    if (pop) {
+      void resultEl.offsetWidth;
+      resultEl.classList.add("pop");
+    }
+  }
+
+  function renderStats() {
+    var total = state.heads + state.tails;
+    headsEl.textContent = state.heads;
+    tailsEl.textContent = state.tails;
+    totalEl.textContent = "Total Flips: " + total;
+
+    if (total === 0) {
+      barEl.classList.add("empty");
+      barH.style.width = "0%";
+      barT.style.width = "0%";
+      metaRow.classList.add("hidden");
+      resetBtn.disabled = true;
+      hintEl.classList.remove("subtle");
+    } else {
+      barEl.classList.remove("empty");
+      var pctH = (state.heads / total) * 100;
+      var pctT = 100 - pctH;
+      barH.style.width = pctH.toFixed(2) + "%";
+      barT.style.width = pctT.toFixed(2) + "%";
+      pctText.textContent = Math.round(pctH) + "% / " + Math.round(pctT) + "%";
+
+      historyDots.innerHTML = "";
+      var len = state.history.length;
+      for (var i = 0; i < len; i++) {
+        var dot = document.createElement("span");
+        dot.className = "dot " + state.history[i] + (i === len - 1 ? " latest" : "");
+        historyDots.appendChild(dot);
+      }
+      metaRow.classList.remove("hidden");
+      resetBtn.disabled = false;
+      hintEl.classList.add("subtle");
+    }
+  }
+
+  function applyPose(angleX, wobbleY, wobbleZ, yOffsetPx, scaleFactor) {
+    shell.style.transform = "translate3d(0," + yOffsetPx.toFixed(2) + "px,0) scale(" + scaleFactor.toFixed(4) + ")";
+    coin.style.transform =
+      "rotateX(" + angleX.toFixed(2) + "deg) rotateY(" + wobbleY.toFixed(2) + "deg) rotateZ(" + wobbleZ.toFixed(2) + "deg)";
+  }
+
+  function updateShadow(heightRatio, pressScale) {
+    // heightRatio in [0, 1] -> higher coin casts wider, softer shadow
+    var sx = 1 + heightRatio * 0.42 - (1 - pressScale) * 0.2;
+    var sy = 1 + heightRatio * 0.25;
+    var op = Math.max(0.18, 0.75 - heightRatio * 0.52);
+    shadow.style.transform = "translateX(-50%) scale(" + sx.toFixed(3) + "," + sy.toFixed(3) + ")";
+    shadow.style.opacity = op.toFixed(3);
+  }
+
+  function updateGlint(angleX) {
+    var rad = (angleX * Math.PI) / 180;
+    var s = Math.abs(Math.sin(rad));
+    var fOp = s * 0.55;
+    glintFront.style.opacity = fOp.toFixed(3);
+    glintBack.style.opacity = fOp.toFixed(3);
+  }
+
+  function bumpNumber(el) {
+    el.style.transform = "scale(1.16)";
+    setTimeout(function () {
+      el.style.transform = "scale(1)";
+    }, 170);
+  }
+
+  function easeOutCubic(x) {
+    return 1 - Math.pow(1 - x, 3);
+  }
+
+  function easeOutQuad(x) {
+    return 1 - (1 - x) * (1 - x);
+  }
+
+  function requestCloudFlip(jitter) {
+    if (typeof fetch !== "function" || typeof AbortController !== "function") {
+      return Promise.resolve(null);
+    }
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 1350);
+    return fetch("./api/flip?jitter=" + encodeURIComponent(jitter), {
+      signal: controller.signal,
+      cache: "no-store"
+    })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .catch(function () { return null; })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  function flip() {
+    if (busy) return;
+    busy = true;
+    wrap.classList.add("busy");
+
+    // 1-bit strictly unbiased local CSPRNG (immediate fallback & default)
+    var localBits = cryptoUint32();
+    var isTails = (localBits & 1) === 1;
+    var spins = 5 + randomInt(3); // 5, 6, or 7 full rotations
+    var sign = randomInt(2) === 0 ? 1 : -1;
+
+    var startAngle = currentAngle;
+    var normalized = ((startAngle % 360) + 360) % 360;
+    var targetMod = isTails ? 180 : 0;
+    var deltaMod = (targetMod - normalized + 360) % 360;
+    var totalDelta = spins * 360 + deltaMod;
+    var targetAngle = startAngle + totalDelta;
+
+    var useCloud = state.rngMode === "cloud";
+    var duration = reduceMotion ? 350 : (useCloud ? 1750 : 1550);
+    var coinHeight = wrap.clientWidth || 260;
+    var peakLift = reduceMotion ? coinHeight * 0.1 : coinHeight * 0.5;
+    var bounceLift = reduceMotion ? 0 : coinHeight * 0.06;
+
+    resultEl.textContent = "Flipping...";
+    resultEl.className = "result flipping";
+
+    playTossSound();
+
+    var pendingCloudData = null;
+    var cloudResolved = false;
+    var cloudSettled = !useCloud;
+    var switched = false;
+    var uSwitch = 0;
+    var angleAtSwitch = startAngle;
+
+    if (useCloud) {
+      var jitterStr = (typeof performance !== "undefined" ? performance.now() : Date.now()).toFixed(3);
+      requestCloudFlip(jitterStr).then(function (data) {
+        if (data && typeof data.isTails === "boolean") {
+          pendingCloudData = data;
+          cloudResolved = true;
+        }
+        cloudSettled = true;
+      });
+    }
+
+    var startTime = null;
+    var pauseAccum = 0;
+    var lastFrameNow = null;
+    var holdAngle = startAngle;
+    var landedPrimary = false;
+    var landedBounce = false;
+    var landedSettle = false;
+
+    function frame(now) {
+      if (startTime === null) {
+        startTime = now;
+        lastFrameNow = now;
+      }
+      var dt = now - lastFrameNow;
+      lastFrameNow = now;
+
+      var rawT = (now - startTime - pauseAccum) / duration;
+      var holdingForCloud = useCloud && !cloudSettled && rawT >= 0.62;
+      if (holdingForCloud) {
+        pauseAccum += dt;
+        rawT = 0.62;
+        holdAngle += dt * (reduceMotion ? 0.35 : 0.72);
+      }
+      var t = Math.min(1, rawT);
+
+      var y = 0;
+      var sc = 1;
+      var heightRatio = 0;
+      var angle = targetAngle;
+      var wobY = 0;
+      var wobZ = 0;
+
+      if (t < 0.06) {
+        // Phase 1: anticipation press
+        var p = t / 0.06;
+        var dip = Math.sin(p * Math.PI);
+        sc = 1 - 0.06 * dip;
+        y = 4 * dip;
+        angle = startAngle;
+      } else if (t < 0.84) {
+        // Phase 2: parabolic toss & multi-spin
+        var u = (t - 0.06) / 0.78;
+        var arc = 4 * u * (1 - u);
+        y = -peakLift * arc;
+        heightRatio = arc;
+        sc = 1 + (reduceMotion ? 0.04 : 0.16) * arc;
+
+        if (holdingForCloud) {
+          angle = holdAngle;
+        } else {
+          if (!switched) {
+            angle = startAngle + totalDelta * easeOutCubic(u);
+            holdAngle = angle;
+            if (useCloud && cloudSettled) {
+              switched = true;
+              if (cloudResolved && pendingCloudData) {
+                isTails = pendingCloudData.isTails;
+              }
+              uSwitch = u;
+              angleAtSwitch = angle;
+              var curMod = ((angleAtSwitch % 360) + 360) % 360;
+              var wantedMod = isTails ? 180 : 0;
+              var remMod = (wantedMod - curMod + 360) % 360;
+              var extraSpins = reduceMotion ? 360 : 720;
+              var newTarget = angleAtSwitch + extraSpins + remMod;
+              targetAngle = newTarget;
+            }
+          } else {
+            var seg = Math.min(1, (u - uSwitch) / Math.max(0.01, 1 - uSwitch));
+            angle = angleAtSwitch + (targetAngle - angleAtSwitch) * easeOutQuad(seg);
+          }
+        }
+
+        var decay = 1 - u;
+        wobY = sign * Math.sin(u * Math.PI * 2.5) * 14 * decay;
+        wobZ = sign * Math.sin(u * Math.PI * 1.5) * 9 * decay;
+      } else {
+        // Phase 3: landing settle & small secondary bounce
+        if (!landedPrimary) {
+          landedPrimary = true;
+          playLandSound(1);
+        }
+        var b = (t - 0.84) / 0.16;
+        if (b >= 0.625 && !landedBounce) {
+          landedBounce = true;
+          if (!reduceMotion) playLandSound(0.52);
+        }
+        if (b >= 0.9375 && !landedSettle) {
+          landedSettle = true;
+          if (!reduceMotion) playLandSound(0.25);
+        }
+        var bounceArc = Math.sin(b * Math.PI);
+        y = -bounceLift * bounceArc;
+        heightRatio = bounceArc * 0.12;
+        sc = 1 + 0.02 * bounceArc;
+        angle = targetAngle;
+      }
+
+      applyPose(angle, wobY, wobZ, y, sc);
+      updateShadow(heightRatio, sc);
+      updateGlint(angle);
+
+      if (t < 1) {
+        requestAnimationFrame(frame);
+        return;
+      }
+
+      // Lock final resting state and trigger decisive result feedback
+      currentAngle = isTails ? 180 : 0;
+      applyPose(currentAngle, 0, 0, 0, 1);
+      updateShadow(0, 1);
+      updateGlint(currentAngle);
+
+      if (useCloud && cloudResolved && pendingCloudData) {
+        lastTrace = {
+          mode: "cloud",
+          isTails: isTails,
+          entropyHex: pendingCloudData.entropyHex,
+          sources: pendingCloudData.sources || ["cf-edge-csprng"],
+          drandRound: pendingCloudData.drandRound,
+          colo: pendingCloudData.colo,
+          latencyMs: pendingCloudData.latencyMs
+        };
+      } else {
+        var localHex = (localBits >>> 0).toString(16).padStart(8, "0");
+        lastTrace = {
+          mode: useCloud ? "fallback" : "local",
+          isTails: isTails,
+          entropyHex: localHex,
+          sources: ["device-csprng-1bit"]
+        };
+      }
+      renderTraceUI();
+
+      if (isTails) {
+        state.tails += 1;
+        state.lastResult = "tails";
+        state.history.push("t");
+      } else {
+        state.heads += 1;
+        state.lastResult = "heads";
+        state.history.push("h");
+      }
+      if (state.history.length > 10) {
+        state.history = state.history.slice(-10);
+      }
+
+      persist();
+      renderStats();
+      renderResultHeader(true);
+      bumpNumber(isTails ? tailsEl : headsEl);
+      playRevealSound(isTails);
+      triggerHaptic(isTails ? "tails" : "heads");
+      wrap.classList.remove("busy");
+      busy = false;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  // Complementary error function for Pearson chi-square p-value (df = 1)
+  function erfcApprox(x) {
+    var z = Math.abs(x);
+    var t = 1 / (1 + 0.5 * z);
+    var r = t * Math.exp(
+      -z * z - 1.26551223 +
+      t * (1.00002368 +
+      t * (0.37409196 +
+      t * (0.09678418 +
+      t * (-0.18628806 +
+      t * (0.27886807 +
+      t * (-1.13520398 +
+      t * (1.48851587 +
+      t * (-0.82215223 +
+      t * 0.17087277))))))))
+    );
+    return x >= 0 ? r : 2 - r;
+  }
+
+  function drawFairnessChart(points, totalN) {
+    var rect = fairnessChart.getBoundingClientRect();
+    var w = Math.max(240, Math.floor(rect.width || 360));
+    var h = 132;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    fairnessChart.width = w * dpr;
+    fairnessChart.height = h * dpr;
+
+    var ctx = fairnessChart.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var padL = 34;
+    var padR = 10;
+    var padT = 12;
+    var padB = 14;
+    var cw = w - padL - padR;
+    var ch = h - padT - padB;
+
+    function yForPct(pct) {
+      var clamped = Math.max(40, Math.min(60, pct));
+      return padT + ((60 - clamped) / 20) * ch;
+    }
+
+    // Grid & 50% reference line
+    ctx.font = "10px -apple-system,BlinkMacSystemFont,sans-serif";
+    ctx.fillStyle = "#7a7a85";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    var ticks = [60, 50, 40];
+    for (var i = 0; i < ticks.length; i++) {
+      var y = yForPct(ticks[i]);
+      ctx.fillText(ticks[i] + "%", padL - 6, y);
+      ctx.beginPath();
+      ctx.strokeStyle = ticks[i] === 50 ? "rgba(122,225,195,0.45)" : "rgba(255,255,255,0.06)";
+      ctx.lineWidth = 1;
+      if (ticks[i] === 50) ctx.setLineDash([4, 4]); else ctx.setLineDash([]);
+      ctx.moveTo(padL, y);
+      ctx.lineTo(w - padR, y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    if (!points || points.length === 0) return;
+
+    ctx.beginPath();
+    ctx.strokeStyle = "#5b8edf";
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    for (var j = 0; j < points.length; j++) {
+      var px = padL + (points[j].n / totalN) * cw;
+      var py = yForPct(points[j].pct);
+      if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    var last = points[points.length - 1];
+    ctx.beginPath();
+    ctx.fillStyle = "#7ae1c3";
+    ctx.arc(padL + (last.n / totalN) * cw, yForPct(last.pct), 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function runFairnessLab() {
+    if (simRunning) return;
+    simRunning = true;
+    simRunBtn.disabled = true;
+    simRunBtn.textContent = "检验中...";
+    simTimeText.textContent = "";
+    simVerdict.className = "sim-verdict";
+    simVerdict.textContent = "正在使用 crypto.getRandomValues 逐比特生成 " + simCount.toLocaleString() + " 次模拟...";
+
+    var n = simCount;
+    var hCount = 0;
+    var tCount = 0;
+    var curStreak = 0;
+    var curSide = -1;
+    var maxHStreak = 0;
+    var maxTStreak = 0;
+    var done = 0;
+    var sampleStep = Math.max(10, Math.floor(n / 120));
+    var nextSample = sampleStep;
+    var points = [];
+    var words = new Uint32Array(256);
+    var tStart = performance.now();
+
+    function step() {
+      var chunkTarget = Math.min(n, done + 16384);
+      while (done < chunkTarget) {
+        crypto.getRandomValues(words);
+        for (var w = 0; w < words.length && done < chunkTarget; w++) {
+          var word = words[w];
+          for (var bit = 0; bit < 32 && done < chunkTarget; bit++) {
+            var side = (word >>> bit) & 1; // 0 = heads, 1 = tails
+            done += 1;
+            if (side === 0) hCount += 1; else tCount += 1;
+            if (side === curSide) {
+              curStreak += 1;
+            } else {
+              curSide = side;
+              curStreak = 1;
+            }
+            if (side === 0 && curStreak > maxHStreak) maxHStreak = curStreak;
+            if (side === 1 && curStreak > maxTStreak) maxTStreak = curStreak;
+
+            if (done >= nextSample || done === n) {
+              points.push({ n: done, pct: (hCount / done) * 100 });
+              nextSample += sampleStep;
+            }
+          }
+        }
+      }
+
+      drawFairnessChart(points, n);
+      if (done < n) {
+        requestAnimationFrame(step);
+        return;
+      }
+
+      var elapsed = Math.max(1, Math.round(performance.now() - tStart));
+      var hPct = (hCount / n) * 100;
+      var tPct = (tCount / n) * 100;
+      var expected = n / 2;
+      var chi2 = ((hCount - expected) * (hCount - expected) + (tCount - expected) * (tCount - expected)) / expected;
+      var pVal = erfcApprox(Math.sqrt(chi2 / 2));
+
+      simHeads.textContent = hCount.toLocaleString() + " (" + hPct.toFixed(2) + "%)";
+      simTails.textContent = tCount.toLocaleString() + " (" + tPct.toFixed(2) + "%)";
+      simStreak.textContent = "H:" + maxHStreak + " / T:" + maxTStreak;
+      simChi.textContent = chi2.toFixed(3) + " / p=" + (pVal < 0.001 ? pVal.toExponential(2) : pVal.toFixed(3));
+      simTimeText.textContent = elapsed + "ms";
+
+      if (pVal >= 0.05) {
+        simVerdict.className = "sim-verdict pass";
+        simVerdict.textContent = "通过皮尔逊卡方检验（p ≥ 0.05）：分布与理想 50/50 无显著差异，公平无偏。";
+      } else if (pVal >= 0.01) {
+        simVerdict.className = "sim-verdict warn";
+        simVerdict.textContent = "正常小概率随机波动（0.01 ≤ p < 0.05），可再次抽样验证大数收敛。";
+      } else {
+        simVerdict.className = "sim-verdict warn";
+        simVerdict.textContent = "出现约 1% 级别极端小概率波动（p < 0.01），建议再运行一次确认统计稳定性。";
+      }
+
+      simRunning = false;
+      simRunBtn.disabled = false;
+      simRunBtn.textContent = "开始检验";
+    }
+
+    requestAnimationFrame(step);
+  }
+
+  function openGeekModal() {
+    geekModal.classList.add("open");
+    geekModal.setAttribute("aria-hidden", "false");
+    requestAnimationFrame(function () {
+      drawFairnessChart([], simCount);
+    });
+  }
+
+  function closeGeekModal() {
+    geekModal.classList.remove("open");
+    geekModal.setAttribute("aria-hidden", "true");
+  }
+
+  window.addEventListener("pointerdown", unlockAudio, { passive: true, once: true });
+  window.addEventListener("touchstart", unlockAudio, { passive: true, once: true });
+  window.addEventListener("keydown", unlockAudio, { passive: true, once: true });
+
+  wrap.addEventListener("click", flip);
+  wrap.addEventListener("keydown", function (e) {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      flip();
+    }
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && geekModal.classList.contains("open")) {
+      closeGeekModal();
+      return;
+    }
+    if (geekModal.classList.contains("open")) return;
+    if (e.code === "Space" && document.activeElement !== wrap && document.activeElement !== resetBtn && document.activeElement !== muteBtn && document.activeElement !== hapticBtn && document.activeElement !== geekBtn && document.activeElement !== sourcePill) {
+      e.preventDefault();
+      flip();
+    }
+  });
+
+  geekBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    openGeekModal();
+  });
+  sourcePill.addEventListener("click", function (e) {
+    e.stopPropagation();
+    openGeekModal();
+  });
+  geekClose.addEventListener("click", closeGeekModal);
+  geekModal.addEventListener("click", function (e) {
+    if (e.target === geekModal) closeGeekModal();
+  });
+
+  modeLocalBtn.addEventListener("click", function () {
+    state.rngMode = "local";
+    persist();
+    updateControlUI();
+  });
+  modeCloudBtn.addEventListener("click", function () {
+    state.rngMode = "cloud";
+    persist();
+    updateControlUI();
+    if (typeof fetch === "function") {
+      fetch("./api/flip", { method: "OPTIONS", cache: "no-store" }).catch(function () {});
+    }
+  });
+
+  for (var idx = 0; idx < simCountBtns.length; idx++) {
+    simCountBtns[idx].addEventListener("click", function () {
+      if (simRunning) return;
+      for (var k = 0; k < simCountBtns.length; k++) simCountBtns[k].classList.remove("active");
+      this.classList.add("active");
+      simCount = parseInt(this.getAttribute("data-n"), 10) || 10000;
+    });
+  }
+  simRunBtn.addEventListener("click", runFairnessLab);
+
+  hapticBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    state.haptics = !state.haptics;
+    persist();
+    updateControlUI();
+    if (state.haptics) {
+      triggerHaptic("toggle");
+    }
+  });
+
+  muteBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    state.muted = !state.muted;
+    persist();
+    updateControlUI();
+    if (!state.muted) {
+      playTogglePing();
+    }
+  });
+
+  resetBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (busy) return;
+    state.heads = 0;
+    state.tails = 0;
+    state.lastResult = null;
+    state.history = [];
+    currentAngle = 0;
+    applyPose(0, 0, 0, 0, 1);
+    updateShadow(0, 1);
+    updateGlint(0);
+    persist();
+    renderStats();
+    renderResultHeader(false);
+  });
+
+  // Initial render
+  applyPose(currentAngle, 0, 0, 0, 1);
+  updateShadow(0, 1);
+  updateGlint(currentAngle);
+  updateControlUI();
+  renderStats();
+  renderResultHeader(false);
+})();
+</script>
+</body>
+</html>
