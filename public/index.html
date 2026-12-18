@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#121212">
 <title>FlipCoin</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="preload" as="image" href="./assets/heads.png">
-<link rel="preload" as="image" href="./assets/tails.png">
+<link rel="preload" as="image" href="./assets/heads.png?v=2">
+<link rel="preload" as="image" href="./assets/tails.png?v=2">
 <style>
   :root{
     color-scheme:dark;
@@ -669,11 +669,11 @@
       <div class="coin-shell" id="shell">
         <div class="coin" id="coin">
           <div class="face front">
-            <img src="./assets/heads.png" alt="Heads - 2018 Lincoln Penny" width="512" height="512" draggable="false">
+            <img src="./assets/heads.png?v=2" alt="Heads - US One Cent Lincoln" width="1024" height="1024" draggable="false">
             <div class="glint" id="glintFront"></div>
           </div>
           <div class="face back">
-            <img src="./assets/tails.png" alt="Tails - One Cent Shield" width="512" height="512" draggable="false">
+            <img src="./assets/tails.png?v=2" alt="Tails - US One Cent Lincoln Memorial" width="1024" height="1024" draggable="false">
             <div class="glint" id="glintBack"></div>
           </div>
         </div>
@@ -830,7 +830,7 @@
     for (var z = -4; z <= 4; z += 1) {
       var slice = document.createElement("div");
       slice.className = "edge";
-      var tone = (z % 2 === 0) ? "#9c6340" : "#c98c63";
+      var tone = (z % 2 === 0) ? "#9a6d58" : "#c89a82";
       slice.style.background = tone;
       slice.style.transform = "translateZ(" + z + "px)";
       frag.appendChild(slice);
