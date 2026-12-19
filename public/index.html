@@ -3,24 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#121212">
+<meta name="theme-color" content="#0e0e11">
 <title>FlipCoin</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="preload" as="image" href="./assets/heads.png?v=2">
-<link rel="preload" as="image" href="./assets/tails.png?v=2">
+<link rel="preload" as="image" type="image/webp" href="./assets/heads.webp?v=3">
+<link rel="preload" as="image" type="image/webp" href="./assets/tails.webp?v=3">
 <style>
   :root{
     color-scheme:dark;
-    --bg:#121212;
-    --card:#222222;
-    --card-border:rgba(255,255,255,0.08);
-    --track:#343438;
+    --bg:#0e0e11;
+    --card:#222226;
+    --card-border:rgba(255,255,255,0.09);
+    --track:rgba(255,255,255,0.08);
     --blue:#5b8edf;
     --bar-blue:#6d9de5;
     --mint:#7ae1c3;
     --bar-mint:#89e8d2;
     --text:#f2f2f7;
-    --muted:#9a9aa2;
+    --muted:#9a9aa4;
     --coin:clamp(210px,44vmin,310px);
   }
   *{box-sizing:border-box}
@@ -28,7 +28,8 @@
   body{
     margin:0;
     min-height:100dvh;
-    background:var(--bg);
+    background-color:var(--bg);
+    background-image:radial-gradient(ellipse 85% 55% at 50% -12%,rgba(91,142,223,0.10),transparent 62%);
     color:var(--text);
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
     -webkit-font-smoothing:antialiased;
@@ -41,6 +42,14 @@
     padding:calc(env(safe-area-inset-top,0px) + 72px) 20px calc(env(safe-area-inset-bottom,0px) + 28px);
     user-select:none;
     -webkit-tap-highlight-color:transparent;
+  }
+  #fxCanvas{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    z-index:15;
+    pointer-events:none;
   }
   .topbar{
     position:fixed;
@@ -110,6 +119,8 @@
   .wrap.busy .haptic-overlay{pointer-events:none}
 
   .stage{
+    position:relative;
+    z-index:10;
     width:100%;
     max-width:480px;
     display:flex;
@@ -122,17 +133,29 @@
     min-height:1.05em;
     font-size:clamp(44px,10vmin,64px);
     font-weight:800;
-    letter-spacing:-1px;
+    letter-spacing:-1.2px;
     line-height:1.05;
     color:var(--muted);
-    transition:color .18s ease;
+    transition:color .2s ease,filter .25s ease;
   }
-  .result.heads{color:var(--blue)}
-  .result.tails{color:var(--mint)}
-  .result.flipping{animation:pulse 1s ease-in-out infinite}
-  .result.pop{animation:pop .42s cubic-bezier(.2,1.4,.4,1)}
-  @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
-  @keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+  .result.heads{
+    background:linear-gradient(180deg,#89b4ff 0%,#5488df 100%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    filter:drop-shadow(0 6px 24px rgba(91,142,223,0.36));
+  }
+  .result.tails{
+    background:linear-gradient(180deg,#aaf8e1 0%,#5fd4b3 100%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    filter:drop-shadow(0 6px 24px rgba(122,225,195,0.34));
+  }
+  .result.flipping{animation:pulse .9s ease-in-out infinite}
+  .result.pop{animation:pop .5s cubic-bezier(.18,1.55,.35,1)}
+  @keyframes pulse{0%,100%{opacity:.5;transform:scale(.98)}50%{opacity:1;transform:scale(1)}}
+  @keyframes pop{0%{transform:translateY(10px) scale(.82);opacity:.35}58%{transform:translateY(-2px) scale(1.07);opacity:1}100%{transform:translateY(0) scale(1);opacity:1}}
 
   .coin-area{
     position:relative;
@@ -144,14 +167,57 @@
     justify-content:flex-start;
     padding-top:4px;
   }
+  .ambient-glow{
+    position:absolute;
+    top:50%;
+    left:50%;
+    width:155%;
+    height:155%;
+    transform:translate(-50%,-54%) scale(1);
+    border-radius:50%;
+    z-index:0;
+    pointer-events:none;
+    background:radial-gradient(circle,rgba(218,154,114,0.16) 0%,rgba(218,154,114,0.04) 46%,transparent 70%);
+    filter:blur(22px);
+    transition:background .55s ease,transform .55s cubic-bezier(.2,.8,.2,1),opacity .45s ease;
+    will-change:transform,opacity;
+  }
+  .ambient-glow.heads{
+    background:radial-gradient(circle,rgba(91,142,223,0.28) 0%,rgba(91,142,223,0.07) 48%,transparent 72%);
+  }
+  .ambient-glow.tails{
+    background:radial-gradient(circle,rgba(122,225,195,0.26) 0%,rgba(122,225,195,0.06) 48%,transparent 72%);
+  }
+  .ambient-glow.flipping{
+    transform:translate(-50%,-54%) scale(1.18);
+    animation:glowPulse 1.1s ease-in-out infinite;
+  }
+  @keyframes glowPulse{0%,100%{opacity:.7}50%{opacity:1}}
+
   .wrap{
     position:relative;
+    z-index:2;
     width:var(--coin);
     height:var(--coin);
     perspective:1100px;
     cursor:pointer;
     outline:none;
-    touch-action:manipulation;
+    touch-action:pan-y;
+  }
+  .coin-float{
+    width:100%;
+    height:100%;
+    transform-style:preserve-3d;
+    animation:idleFloat 3.6s ease-in-out infinite;
+    will-change:transform;
+  }
+  .wrap.busy .coin-float{
+    animation-play-state:paused;
+    transform:translate3d(0,0,0);
+  }
+  @keyframes idleFloat{
+    0%,100%{transform:translate3d(0,0,0)}
+    50%{transform:translate3d(0,-5px,0)}
   }
   .wrap:focus-visible .coin-shell{
     outline:2px solid var(--blue);
@@ -190,7 +256,7 @@
   }
   .face.front{transform:translateZ(5px)}
   .face.back{transform:rotateX(180deg) translateZ(5px)}
-  .face img{
+  .face picture,.face img{
     width:100%;
     height:100%;
     display:block;
@@ -205,22 +271,31 @@
     border-radius:50%;
     pointer-events:none;
     opacity:0;
-    background:linear-gradient(125deg,transparent 24%,rgba(255,244,228,0.42) 48%,rgba(255,255,255,0.12) 56%,transparent 74%);
+    background:linear-gradient(var(--glint-deg,125deg),transparent 22%,rgba(255,244,228,0.48) var(--glint-pos,48%),rgba(255,255,255,0.16) calc(var(--glint-pos,48%) + 8%),transparent 76%);
     mix-blend-mode:screen;
+    transition:opacity .12s linear;
   }
   .shadow{
     position:absolute;
     bottom:4px;
     left:50%;
+    z-index:1;
     width:72%;
     height:22px;
     transform:translateX(-50%) scale(1);
     border-radius:50%;
-    background:radial-gradient(ellipse at center,rgba(0,0,0,0.68) 0%,rgba(0,0,0,0.28) 52%,transparent 76%);
-    filter:blur(6px);
+    background:radial-gradient(ellipse at center,rgba(0,0,0,0.72) 0%,rgba(0,0,0,0.3) 52%,transparent 76%);
+    filter:blur(7px);
     opacity:0.75;
     pointer-events:none;
     will-change:transform,opacity;
+  }
+  .shadow.idle{
+    animation:shadowFloat 3.6s ease-in-out infinite;
+  }
+  @keyframes shadowFloat{
+    0%,100%{transform:translateX(-50%) scale(1);opacity:.75}
+    50%{transform:translateX(-50%) scale(0.92);opacity:.6}
   }
 
   .hint{
@@ -234,11 +309,13 @@
 
   .card{
     width:100%;
-    background:var(--card);
+    background:linear-gradient(180deg,rgba(38,38,44,0.86),rgba(24,24,28,0.92));
+    backdrop-filter:blur(18px);
+    -webkit-backdrop-filter:blur(18px);
     border:1px solid var(--card-border);
     border-radius:26px;
     padding:24px 24px 16px;
-    box-shadow:0 20px 44px rgba(0,0,0,0.45);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,0.09),0 24px 48px rgba(0,0,0,0.5);
   }
   .stats{
     display:flex;
@@ -252,7 +329,7 @@
     font-weight:700;
     line-height:1.05;
     font-variant-numeric:tabular-nums;
-    transition:transform .16s cubic-bezier(.2,1.4,.4,1);
+    transition:transform .22s cubic-bezier(.18,1.55,.35,1);
   }
   .stat-col.heads .num{color:var(--blue)}
   .stat-col.tails .num{color:var(--mint)}
@@ -264,28 +341,71 @@
   }
 
   .bar{
+    position:relative;
     display:flex;
     height:12px;
     border-radius:999px;
     background:var(--track);
     overflow:hidden;
     margin:20px 0 16px;
+    box-shadow:inset 0 1px 2px rgba(0,0,0,0.35);
+  }
+  .bar:not(.empty)::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,0.22) 50%,transparent 100%);
+    transform:translateX(-100%);
+    animation:barSheen 4.5s ease-in-out infinite;
+    pointer-events:none;
+  }
+  @keyframes barSheen{
+    0%,72%{transform:translateX(-100%)}
+    100%{transform:translateX(100%)}
   }
   .seg{
     height:100%;
     width:0%;
-    transition:width .45s cubic-bezier(.2,.8,.2,1),opacity .25s ease;
+    transition:width .5s cubic-bezier(.2,.85,.2,1),opacity .25s ease;
   }
-  .seg.heads{background:var(--bar-blue)}
-  .seg.tails{background:var(--bar-mint)}
+  .seg.heads{background:linear-gradient(90deg,#5484d8,#7caaf7)}
+  .seg.tails{background:linear-gradient(90deg,#64d6b5,#9bf4dc)}
   .bar.empty .seg{opacity:0}
 
+  .total-row{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    flex-wrap:wrap;
+  }
   .total{
     text-align:center;
     font-size:16px;
     font-weight:500;
-    color:#e0e0e6;
+    color:#e4e4ea;
     font-variant-numeric:tabular-nums;
+  }
+  .streak-badge{
+    display:inline-flex;
+    align-items:center;
+    font-size:11px;
+    font-weight:700;
+    padding:3px 9px;
+    border-radius:999px;
+    letter-spacing:0.2px;
+    animation:dotPop .32s cubic-bezier(.2,1.5,.4,1);
+  }
+  .streak-badge.hidden{display:none}
+  .streak-badge.heads{
+    background:rgba(91,142,223,0.18);
+    color:#8ab6ff;
+    border:1px solid rgba(91,142,223,0.32);
+  }
+  .streak-badge.tails{
+    background:rgba(122,225,195,0.16);
+    color:var(--mint);
+    border:1px solid rgba(122,225,195,0.3);
   }
   .meta-row{
     margin-top:8px;
@@ -303,17 +423,28 @@
   .dots{
     display:inline-flex;
     align-items:center;
-    gap:4px;
+    gap:5px;
   }
   .dot{
     width:7px;
     height:7px;
     border-radius:50%;
-    opacity:0.9;
+    opacity:0.85;
   }
   .dot.h{background:var(--blue)}
   .dot.t{background:var(--mint)}
-  .dot.latest{transform:scale(1.25);opacity:1}
+  .dot.latest{
+    opacity:1;
+    transform:scale(1.28);
+    animation:dotPop .34s cubic-bezier(.18,1.6,.35,1);
+  }
+  .dot.h.latest{box-shadow:0 0 8px rgba(91,142,223,0.75)}
+  .dot.t.latest{box-shadow:0 0 8px rgba(122,225,195,0.75)}
+  @keyframes dotPop{
+    0%{transform:scale(0.35);opacity:0}
+    70%{transform:scale(1.4);opacity:1}
+    100%{transform:scale(1.28);opacity:1}
+  }
 
   .reset{
     display:block;
@@ -618,11 +749,12 @@
     .bar{margin:14px 0 12px}
   }
   @media (prefers-reduced-motion:reduce){
-    .result.flipping,.result.pop{animation:none}
+    .result.flipping,.result.pop,.coin-float,.shadow.idle,.ambient-glow.flipping,.bar:not(.empty)::after,.dot.latest,.streak-badge{animation:none !important}
   }
 </style>
 </head>
 <body>
+<canvas id="fxCanvas" aria-hidden="true"></canvas>
 <header class="topbar">
   <div class="brand">FlipCoin</div>
   <div class="controls">
@@ -665,25 +797,34 @@
   <div id="result" class="result" aria-live="polite">Ready?</div>
 
   <div class="coin-area">
+    <div class="ambient-glow" id="ambientGlow" aria-hidden="true"></div>
     <div class="wrap" id="wrap" role="button" tabindex="0" aria-label="Flip coin">
-      <div class="coin-shell" id="shell">
-        <div class="coin" id="coin">
-          <div class="face front">
-            <img src="./assets/heads.png?v=2" alt="Heads - US One Cent Lincoln" width="1024" height="1024" draggable="false">
-            <div class="glint" id="glintFront"></div>
-          </div>
-          <div class="face back">
-            <img src="./assets/tails.png?v=2" alt="Tails - US One Cent Lincoln Memorial" width="1024" height="1024" draggable="false">
-            <div class="glint" id="glintBack"></div>
+      <div class="coin-float">
+        <div class="coin-shell" id="shell">
+          <div class="coin" id="coin">
+            <div class="face front">
+              <picture>
+                <source srcset="./assets/heads.webp?v=3" type="image/webp">
+                <img src="./assets/heads.png?v=2" alt="Heads - US One Cent Lincoln" width="1024" height="1024" decoding="async" draggable="false">
+              </picture>
+              <div class="glint" id="glintFront"></div>
+            </div>
+            <div class="face back">
+              <picture>
+                <source srcset="./assets/tails.webp?v=3" type="image/webp">
+                <img src="./assets/tails.png?v=2" alt="Tails - US One Cent Lincoln Memorial" width="1024" height="1024" decoding="async" draggable="false">
+              </picture>
+              <div class="glint" id="glintBack"></div>
+            </div>
           </div>
         </div>
       </div>
       <label for="iosHapticInput" class="haptic-overlay" id="coinHapticOverlay" aria-hidden="true"></label>
     </div>
-    <div class="shadow" id="shadow"></div>
+    <div class="shadow idle" id="shadow"></div>
   </div>
 
-  <p class="hint" id="hint">Tap the coin or press Space</p>
+  <p class="hint" id="hint">Tap, swipe up, or press Space</p>
 
   <section class="card" aria-label="Flip statistics">
     <div class="stats">
@@ -700,7 +841,10 @@
       <div class="seg heads" id="barHeads"></div>
       <div class="seg tails" id="barTails"></div>
     </div>
-    <div class="total" id="total">Total Flips: 0</div>
+    <div class="total-row">
+      <div class="total" id="total">Total Flips: 0</div>
+      <span class="streak-badge hidden" id="streakBadge"></span>
+    </div>
     <div class="meta-row hidden" id="metaRow">
       <span id="pctText"></span>
       <span class="dots" id="historyDots" aria-label="Recent 10 flips"></span>
@@ -776,11 +920,14 @@
   var barH = document.getElementById("barHeads");
   var barT = document.getElementById("barTails");
   var totalEl = document.getElementById("total");
+  var streakBadge = document.getElementById("streakBadge");
   var metaRow = document.getElementById("metaRow");
   var pctText = document.getElementById("pctText");
   var historyDots = document.getElementById("historyDots");
   var resultEl = document.getElementById("result");
   var hintEl = document.getElementById("hint");
+  var ambientGlow = document.getElementById("ambientGlow");
+  var fxCanvas = document.getElementById("fxCanvas");
   var wrap = document.getElementById("wrap");
   var shell = document.getElementById("shell");
   var coin = document.getElementById("coin");
@@ -839,7 +986,7 @@
   })();
 
   function loadState() {
-    var state = { heads: 0, tails: 0, lastResult: null, history: [], muted: false, haptics: true, rngMode: "local" };
+    var state = { heads: 0, tails: 0, lastResult: null, history: [], muted: false, haptics: true, rngMode: "local", streak: 0, streakSide: null };
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -853,6 +1000,8 @@
         if (typeof parsed.muted === "boolean") state.muted = parsed.muted;
         if (typeof parsed.haptics === "boolean") state.haptics = parsed.haptics;
         if (parsed.rngMode === "local" || parsed.rngMode === "cloud") state.rngMode = parsed.rngMode;
+        if (Number.isInteger(parsed.streak) && parsed.streak >= 0) state.streak = parsed.streak;
+        if (parsed.streakSide === "heads" || parsed.streakSide === "tails") state.streakSide = parsed.streakSide;
         return state;
       }
       var legacyRaw = localStorage.getItem(LEGACY_KEY);
@@ -1189,17 +1338,31 @@
     if (state.lastResult === "heads") {
       resultEl.textContent = "Heads!";
       resultEl.className = "result heads";
+      ambientGlow.className = "ambient-glow heads";
     } else if (state.lastResult === "tails") {
       resultEl.textContent = "Tails!";
       resultEl.className = "result tails";
+      ambientGlow.className = "ambient-glow tails";
     } else {
       resultEl.textContent = "Ready?";
       resultEl.className = "result";
+      ambientGlow.className = "ambient-glow";
     }
     if (pop) {
       void resultEl.offsetWidth;
       resultEl.classList.add("pop");
     }
+  }
+
+  function computeFallbackStreak() {
+    var len = state.history.length;
+    if (len === 0) return { count: 0, side: null };
+    var last = state.history[len - 1];
+    var cnt = 0;
+    for (var i = len - 1; i >= 0; i--) {
+      if (state.history[i] === last) cnt += 1; else break;
+    }
+    return { count: cnt, side: last === "t" ? "tails" : "heads" };
   }
 
   function renderStats() {
@@ -1213,6 +1376,7 @@
       barH.style.width = "0%";
       barT.style.width = "0%";
       metaRow.classList.add("hidden");
+      streakBadge.className = "streak-badge hidden";
       resetBtn.disabled = true;
       hintEl.classList.remove("subtle");
     } else {
@@ -1230,6 +1394,21 @@
         dot.className = "dot " + state.history[i] + (i === len - 1 ? " latest" : "");
         historyDots.appendChild(dot);
       }
+
+      var sCount = state.streak;
+      var sSide = state.streakSide;
+      if (!sCount && len > 0) {
+        var derived = computeFallbackStreak();
+        sCount = derived.count;
+        sSide = derived.side;
+      }
+      if (sCount >= 2 && sSide) {
+        streakBadge.textContent = sCount + " 连 " + (sSide === "heads" ? "Heads" : "Tails");
+        streakBadge.className = "streak-badge " + sSide;
+      } else {
+        streakBadge.className = "streak-badge hidden";
+      }
+
       metaRow.classList.remove("hidden");
       resetBtn.disabled = false;
       hintEl.classList.add("subtle");
@@ -1254,10 +1433,137 @@
   function updateGlint(angleX) {
     var rad = (angleX * Math.PI) / 180;
     var s = Math.abs(Math.sin(rad));
-    var fOp = s * 0.55;
+    var fOp = s * 0.58;
+    var pos = 22 + ((Math.sin(rad) + 1) * 0.5) * 56;
     glintFront.style.opacity = fOp.toFixed(3);
     glintBack.style.opacity = fOp.toFixed(3);
+    glintFront.style.setProperty("--glint-pos", pos.toFixed(1) + "%");
+    glintBack.style.setProperty("--glint-pos", pos.toFixed(1) + "%");
   }
+
+  // Zero-idle-CPU FX canvas for ripple rings and landing particle burst
+  var fxCtx = fxCanvas.getContext ? fxCanvas.getContext("2d") : null;
+  var fxParticles = [];
+  var fxRipples = [];
+  var fxRunning = false;
+  var fxLastTs = 0;
+
+  function resizeFxCanvas() {
+    if (!fxCtx) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = window.innerWidth;
+    var h = window.innerHeight;
+    fxCanvas.width = Math.floor(w * dpr);
+    fxCanvas.height = Math.floor(h * dpr);
+    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function getCoinCenter() {
+    var r = wrap.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
+  }
+
+  function startFxLoop() {
+    if (fxRunning || !fxCtx) return;
+    fxRunning = true;
+    fxLastTs = performance.now();
+    requestAnimationFrame(tickFx);
+  }
+
+  function tickFx(now) {
+    var dt = Math.min(0.05, Math.max(0.001, (now - fxLastTs) / 1000));
+    fxLastTs = now;
+    var w = window.innerWidth;
+    var h = window.innerHeight;
+    fxCtx.clearRect(0, 0, w, h);
+
+    for (var i = fxRipples.length - 1; i >= 0; i--) {
+      var rp = fxRipples[i];
+      rp.age += dt;
+      if (rp.age < 0) continue;
+      var p = rp.age / rp.life;
+      if (p >= 1) {
+        fxRipples.splice(i, 1);
+        continue;
+      }
+      var ease = 1 - Math.pow(1 - p, 3);
+      var rad = rp.r0 + (rp.r1 - rp.r0) * ease;
+      var alpha = (1 - p) * rp.alpha;
+      fxCtx.beginPath();
+      fxCtx.arc(rp.x, rp.y, rad, 0, Math.PI * 2);
+      fxCtx.strokeStyle = "rgba(" + rp.rgb + "," + alpha.toFixed(3) + ")";
+      fxCtx.lineWidth = Math.max(0.8, (1 - p) * rp.width);
+      fxCtx.stroke();
+    }
+
+    for (var j = fxParticles.length - 1; j >= 0; j--) {
+      var pt = fxParticles[j];
+      pt.age += dt;
+      if (pt.age >= pt.life) {
+        fxParticles.splice(j, 1);
+        continue;
+      }
+      pt.vx *= Math.pow(0.28, dt);
+      pt.vy = pt.vy * Math.pow(0.28, dt) + pt.g * dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      var k = 1 - pt.age / pt.life;
+      fxCtx.globalAlpha = Math.max(0, k * k);
+      fxCtx.fillStyle = pt.color;
+      fxCtx.beginPath();
+      fxCtx.arc(pt.x, pt.y, pt.size * (0.45 + 0.55 * k), 0, Math.PI * 2);
+      fxCtx.fill();
+    }
+    fxCtx.globalAlpha = 1;
+
+    if (fxRipples.length > 0 || fxParticles.length > 0) {
+      requestAnimationFrame(tickFx);
+    } else {
+      fxCtx.clearRect(0, 0, w, h);
+      fxRunning = false;
+    }
+  }
+
+  function emitRipple(x, y, rgb, r0, r1, life, alpha, width, delay) {
+    if (reduceMotion || !fxCtx) return;
+    fxRipples.push({
+      x: x, y: y, rgb: rgb, r0: r0, r1: r1,
+      age: -(delay || 0), life: life || 0.55, alpha: alpha || 0.55, width: width || 2.5
+    });
+    startFxLoop();
+  }
+
+  function emitLandingBurst(x, y, coinRadius, isTails) {
+    if (reduceMotion || !fxCtx) return;
+    var rgb = isTails ? "122,225,195" : "91,142,223";
+    emitRipple(x, y, rgb, coinRadius * 0.85, coinRadius * 1.52, 0.58, 0.58, 2.8, 0);
+    emitRipple(x, y, rgb, coinRadius * 0.82, coinRadius * 1.32, 0.5, 0.36, 1.8, 0.08);
+
+    var palette = isTails
+      ? ["#7ae1c3", "#a9f9e1", "#e6c6a2", "#ffffff"]
+      : ["#5b8edf", "#8cb8ff", "#e6c6a2", "#ffffff"];
+    var count = 26;
+    for (var i = 0; i < count; i++) {
+      var angle = (Math.PI * 2 * i) / count + ((cryptoUint32() / 0xffffffff) - 0.5) * 0.24;
+      var speed = 135 + (cryptoUint32() / 0xffffffff) * 210;
+      var startR = coinRadius * (0.86 + (cryptoUint32() / 0xffffffff) * 0.14);
+      fxParticles.push({
+        x: x + Math.cos(angle) * startR,
+        y: y + Math.sin(angle) * startR,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 30,
+        g: 260,
+        size: 1.8 + (cryptoUint32() / 0xffffffff) * 2.6,
+        color: palette[i % palette.length],
+        age: 0,
+        life: 0.5 + (cryptoUint32() / 0xffffffff) * 0.32
+      });
+    }
+    startFxLoop();
+  }
+
+  window.addEventListener("resize", resizeFxCanvas, { passive: true });
+  resizeFxCanvas();
 
   function bumpNumber(el) {
     el.style.transform = "scale(1.16)";
@@ -1289,15 +1595,18 @@
       .finally(function () { clearTimeout(timer); });
   }
 
-  function flip() {
+  function flip(boost) {
     if (busy) return;
     busy = true;
     wrap.classList.add("busy");
+    shadow.classList.remove("idle");
+    var power = (typeof boost === "number" && boost >= 1 && boost <= 1.3) ? boost : 1;
 
     // 1-bit strictly unbiased local CSPRNG (immediate fallback & default)
     var localBits = cryptoUint32();
     var isTails = (localBits & 1) === 1;
-    var spins = 5 + randomInt(3); // 5, 6, or 7 full rotations
+    var extraSpin = power > 1.12 ? 1 : 0;
+    var spins = 5 + extraSpin + randomInt(3); // 5-8 full rotations
     var sign = randomInt(2) === 0 ? 1 : -1;
 
     var startAngle = currentAngle;
@@ -1310,12 +1619,15 @@
     var useCloud = state.rngMode === "cloud";
     var duration = reduceMotion ? 350 : (useCloud ? 1750 : 1550);
     var coinHeight = wrap.clientWidth || 260;
-    var peakLift = reduceMotion ? coinHeight * 0.1 : coinHeight * 0.5;
+    var peakLift = reduceMotion ? coinHeight * 0.1 : coinHeight * 0.5 * power;
     var bounceLift = reduceMotion ? 0 : coinHeight * 0.06;
 
     resultEl.textContent = "Flipping...";
     resultEl.className = "result flipping";
+    ambientGlow.className = "ambient-glow flipping";
 
+    var tossCenter = getCoinCenter();
+    emitRipple(tossCenter.x, tossCenter.y, "218,154,114", tossCenter.r * 0.9, tossCenter.r * 1.42, 0.45, 0.42, 2.2, 0);
     playTossSound();
 
     var pendingCloudData = null;
@@ -1470,6 +1782,13 @@
       }
       renderTraceUI();
 
+      var sideName = isTails ? "tails" : "heads";
+      if (state.streakSide === sideName) {
+        state.streak += 1;
+      } else {
+        state.streakSide = sideName;
+        state.streak = 1;
+      }
       if (isTails) {
         state.tails += 1;
         state.lastResult = "tails";
@@ -1488,7 +1807,10 @@
       renderResultHeader(true);
       bumpNumber(isTails ? tailsEl : headsEl);
       playRevealSound(isTails);
-      triggerHaptic(isTails ? "tails" : "heads");
+      triggerHaptic(sideName);
+      var landCenter = getCoinCenter();
+      emitLandingBurst(landCenter.x, landCenter.y, landCenter.r, isTails);
+      shadow.classList.add("idle");
       wrap.classList.remove("busy");
       busy = false;
     }
@@ -1683,11 +2005,72 @@
   window.addEventListener("touchstart", unlockAudio, { passive: true, once: true });
   window.addEventListener("keydown", unlockAudio, { passive: true, once: true });
 
-  wrap.addEventListener("click", flip);
+  // Desktop 3D magnetic tilt + live metallic glint
+  var canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  if (canHover && !reduceMotion) {
+    wrap.addEventListener("pointermove", function (e) {
+      if (busy) return;
+      var r = wrap.getBoundingClientRect();
+      var nx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+      var ny = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+      coin.style.transition = "transform 110ms ease-out";
+      coin.style.transform =
+        "rotateX(" + (currentAngle - ny * 13).toFixed(2) + "deg) rotateY(" + (nx * 13).toFixed(2) + "deg)";
+      var deg = 125 + nx * 38;
+      var pos = 50 + (nx * 0.5 + ny * 0.5) * 32;
+      var op = Math.min(0.45, Math.hypot(nx, ny) * 0.36);
+      glintFront.style.setProperty("--glint-deg", deg.toFixed(1) + "deg");
+      glintBack.style.setProperty("--glint-deg", deg.toFixed(1) + "deg");
+      glintFront.style.setProperty("--glint-pos", pos.toFixed(1) + "%");
+      glintBack.style.setProperty("--glint-pos", pos.toFixed(1) + "%");
+      glintFront.style.opacity = op.toFixed(3);
+      glintBack.style.opacity = op.toFixed(3);
+    });
+    wrap.addEventListener("pointerleave", function () {
+      if (busy) return;
+      coin.style.transition = "transform 360ms cubic-bezier(.2,.8,.2,1)";
+      coin.style.transform = "rotateX(" + currentAngle + "deg)";
+      glintFront.style.opacity = "0";
+      glintBack.style.opacity = "0";
+      setTimeout(function () { if (!busy) coin.style.transition = ""; }, 370);
+    });
+  }
+
+  // Mobile swipe-up toss gesture (without breaking single-tap or iOS Taptic overlay)
+  var touchStartY = null;
+  var touchStartX = null;
+  var touchStartTime = 0;
+  var lastTouchFlipAt = 0;
+  wrap.addEventListener("touchstart", function (e) {
+    if (e.touches.length !== 1) return;
+    touchStartY = e.touches[0].clientY;
+    touchStartX = e.touches[0].clientX;
+    touchStartTime = performance.now();
+  }, { passive: true });
+  wrap.addEventListener("touchend", function (e) {
+    if (touchStartY === null || e.changedTouches.length === 0) return;
+    var dy = touchStartY - e.changedTouches[0].clientY;
+    var dx = Math.abs(touchStartX - e.changedTouches[0].clientX);
+    var dt = performance.now() - touchStartTime;
+    touchStartY = null;
+    if (dy > 28 && dy > dx * 1.3 && dt < 420) {
+      lastTouchFlipAt = Date.now();
+      var boost = Math.min(1.25, 1 + (dy / Math.max(80, dt)) * 0.16);
+      coin.style.transition = "";
+      flip(boost);
+    }
+  }, { passive: true });
+
+  wrap.addEventListener("click", function () {
+    if (Date.now() - lastTouchFlipAt < 350) return;
+    coin.style.transition = "";
+    flip(1);
+  });
   wrap.addEventListener("keydown", function (e) {
     if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
-      flip();
+      coin.style.transition = "";
+      flip(1);
     }
   });
   window.addEventListener("keydown", function (e) {
@@ -1698,7 +2081,8 @@
     if (geekModal.classList.contains("open")) return;
     if (e.code === "Space" && document.activeElement !== wrap && document.activeElement !== resetBtn && document.activeElement !== muteBtn && document.activeElement !== hapticBtn && document.activeElement !== geekBtn && document.activeElement !== sourcePill) {
       e.preventDefault();
-      flip();
+      coin.style.transition = "";
+      flip(1);
     }
   });
 
@@ -1766,7 +2150,10 @@
     state.tails = 0;
     state.lastResult = null;
     state.history = [];
+    state.streak = 0;
+    state.streakSide = null;
     currentAngle = 0;
+    coin.style.transition = "";
     applyPose(0, 0, 0, 0, 1);
     updateShadow(0, 1);
     updateGlint(0);
