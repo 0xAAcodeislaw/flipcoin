@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="goldRimT" cx="35%" cy="25%" r="80%">
+      <stop offset="0%" stop-color="#fff4b8"/>
+      <stop offset="28%" stop-color="#f2c94c"/>
+      <stop offset="68%" stop-color="#b88418"/>
+      <stop offset="100%" stop-color="#7a5108"/>
+    </radialGradient>
+    <radialGradient id="goldFieldT" cx="38%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#fff0a6"/>
+      <stop offset="32%" stop-color="#f0c243"/>
+      <stop offset="72%" stop-color="#c9931d"/>
+      <stop offset="100%" stop-color="#9e6d0e"/>
+    </radialGradient>
+    <linearGradient id="goldTextT" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff7cc"/>
+      <stop offset="48%" stop-color="#e9b837"/>
+      <stop offset="100%" stop-color="#8b5f0a"/>
+    </linearGradient>
+    <linearGradient id="goldSheenT" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="38%" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="62%" stop-color="#000000" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <filter id="embossT" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#563804" flood-opacity="0.58"/>
+      <feDropShadow dx="0" dy="-3" stdDeviation="2" flood-color="#fff8cc" flood-opacity="0.55"/>
+    </filter>
+    <path id="topArcT" d="M 155,512 A 357,357 0 0,1 869,512"/>
+    <path id="botArcT" d="M 155,512 A 357,357 0 0,0 869,512"/>
+  </defs>
+
+  <circle cx="512" cy="512" r="508" fill="url(#goldRimT)"/>
+  <circle cx="512" cy="512" r="468" fill="none" stroke="#fff3b5" stroke-opacity="0.45" stroke-width="5"/>
+  <circle cx="512" cy="512" r="452" fill="url(#goldFieldT)"/>
+  <circle cx="512" cy="512" r="434" fill="none" stroke="#855808" stroke-opacity="0.5" stroke-width="10" stroke-dasharray="14 14"/>
+  <circle cx="512" cy="512" r="414" fill="none" stroke="#fff2b2" stroke-opacity="0.45" stroke-width="3"/>
+
+  <g fill="#6f4906" opacity="0.45">
+    <circle cx="512" cy="218" r="18"/>
+    <circle cx="512" cy="218" r="34" fill="none" stroke="#fff5c0" stroke-opacity="0.65" stroke-width="4"/>
+    <circle cx="236" cy="512" r="14" fill="#fff5c0" opacity="0.8"/>
+    <circle cx="788" cy="512" r="14" fill="#fff5c0" opacity="0.8"/>
+  </g>
+
+  <text font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display',Georgia,serif" font-size="60" font-weight="800" letter-spacing="18" fill="#6f4906" opacity="0.88">
+    <textPath href="#topArcT" startOffset="50%" text-anchor="middle">TAILS</textPath>
+  </text>
+  <text font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display',Georgia,serif" font-size="50" font-weight="700" letter-spacing="14" fill="#6f4906" opacity="0.8">
+    <textPath href="#botArcT" startOffset="50%" text-anchor="middle">DECISION</textPath>
+  </text>
+
+  <g filter="url(#embossT)">
+    <text x="512" y="582" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display',Georgia,serif" font-size="275" font-weight="900" letter-spacing="14" fill="url(#goldTextT)" stroke="#7c5208" stroke-width="6">NO</text>
+  </g>
+
+  <circle cx="512" cy="512" r="452" fill="url(#goldSheenT)"/>
+  <circle cx="512" cy="512" r="504" fill="none" stroke="#5e3d05" stroke-opacity="0.35" stroke-width="6"/>
+</svg>

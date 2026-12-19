@@ -324,6 +324,12 @@
     gap:20px;
   }
   .stat-col.tails{text-align:right}
+  .num-line{
+    display:inline-flex;
+    align-items:baseline;
+    gap:5px;
+    white-space:nowrap;
+  }
   .num{
     font-size:clamp(34px,7.5vmin,40px);
     font-weight:700;
@@ -331,8 +337,15 @@
     font-variant-numeric:tabular-nums;
     transition:transform .22s cubic-bezier(.18,1.55,.35,1);
   }
-  .stat-col.heads .num{color:var(--blue)}
-  .stat-col.tails .num{color:var(--mint)}
+  .winrate{
+    font-size:clamp(13px,3.3vmin,16px);
+    font-weight:600;
+    opacity:0.78;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+  }
+  .stat-col.heads .num,.stat-col.heads .winrate{color:var(--blue)}
+  .stat-col.tails .num,.stat-col.tails .winrate{color:var(--mint)}
   .label{
     font-size:18px;
     font-weight:500;
@@ -473,25 +486,34 @@
     box-shadow:0 0 0 2px #1a1a1d;
     display:none;
   }
-  .cloud-on .badge-dot{display:block}
+  .cloud-on .badge-dot{display:block;background:var(--mint)}
+  .quantum-on .badge-dot{display:block;background:#b388ff}
 
-  .source-pill{
-    margin-top:-4px;
+  .pill-row{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    flex-wrap:wrap;
+    max-width:100%;
+    margin-top:-2px;
+  }
+  .source-pill,.coin-pill{
     background:rgba(255,255,255,0.03);
     border:1px solid rgba(255,255,255,0.07);
     color:var(--muted);
     font-size:12px;
     line-height:1.2;
-    padding:7px 14px;
+    padding:7px 13px;
     border-radius:999px;
     cursor:pointer;
     display:inline-flex;
     align-items:center;
-    gap:7px;
+    gap:6px;
     max-width:100%;
     transition:background .18s ease,color .18s ease,border-color .18s ease;
   }
-  .source-pill:hover{background:rgba(255,255,255,0.07);color:var(--text)}
+  .source-pill:hover,.coin-pill:hover{background:rgba(255,255,255,0.08);color:var(--text)}
   .source-pill .dot-ind{
     width:6px;
     height:6px;
@@ -500,11 +522,20 @@
     flex-shrink:0;
   }
   .source-pill.cloud .dot-ind{background:var(--mint)}
+  .source-pill.quantum .dot-ind{background:#b388ff}
   .source-pill.fallback .dot-ind{background:#f5b942}
-  .source-pill span:last-child{
+  .source-pill span:last-child,.coin-pill span:last-child{
     overflow:hidden;
     text-overflow:ellipsis;
     white-space:nowrap;
+  }
+  .coin-swatch{
+    width:10px;
+    height:10px;
+    border-radius:50%;
+    flex-shrink:0;
+    border:1px solid rgba(255,255,255,0.22);
+    background:linear-gradient(135deg,#e4b494,#9a6d58);
   }
 
   .modal-backdrop{
@@ -587,8 +618,8 @@
   }
   .seg-ctrl{
     display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:6px;
+    grid-template-columns:repeat(3,1fr);
+    gap:5px;
     background:#121214;
     padding:4px;
     border-radius:12px;
@@ -598,18 +629,136 @@
     border:0;
     background:transparent;
     color:var(--muted);
-    font-size:13px;
+    font-size:12px;
     font-weight:600;
-    padding:8px 10px;
+    padding:8px 6px;
     border-radius:9px;
     cursor:pointer;
     transition:background .16s ease,color .16s ease;
+    white-space:nowrap;
   }
   .seg-opt.active{
     background:#2a2a30;
     color:var(--text);
   }
+  .seg-opt.active[data-mode="local"]{color:#8ab6ff}
   .seg-opt.active[data-mode="cloud"]{color:var(--mint)}
+  .seg-opt.active[data-mode="quantum"]{color:#c9a6ff}
+  .trace-tag.quantum{background:rgba(179,136,255,0.16);color:#d3b8ff}
+
+  .coin-grid{
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:10px;
+  }
+  .coin-opt{
+    border:1px solid rgba(255,255,255,0.08);
+    background:#141417;
+    border-radius:16px;
+    padding:12px;
+    display:flex;
+    align-items:center;
+    gap:11px;
+    text-align:left;
+    cursor:pointer;
+    color:var(--text);
+    transition:border-color .18s ease,background .18s ease,transform .12s ease;
+  }
+  .coin-opt:hover{background:#1e1e23}
+  .coin-opt:active{transform:scale(0.98)}
+  .coin-opt.active{
+    border-color:rgba(91,142,223,0.65);
+    background:rgba(91,142,223,0.11);
+    box-shadow:inset 0 0 0 1px rgba(91,142,223,0.28);
+  }
+  .coin-opt.span-2{grid-column:span 2}
+  .coin-thumb{
+    width:46px;
+    height:46px;
+    border-radius:50%;
+    flex-shrink:0;
+    object-fit:cover;
+    background:#222228;
+    border:1px solid rgba(255,255,255,0.1);
+  }
+  .coin-thumb-icon{
+    width:46px;
+    height:46px;
+    border-radius:50%;
+    flex-shrink:0;
+    background:linear-gradient(135deg,#2a2a32,#1c1c22);
+    border:1px dashed rgba(255,255,255,0.26);
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    color:var(--muted);
+    font-size:20px;
+  }
+  .coin-meta{min-width:0}
+  .coin-name{
+    font-size:14px;
+    font-weight:700;
+    color:var(--text);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .coin-sub{
+    font-size:11px;
+    color:var(--muted);
+    margin-top:2px;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .custom-panel{
+    margin-top:12px;
+    padding:12px;
+    border-radius:14px;
+    background:#141417;
+    border:1px solid rgba(255,255,255,0.08);
+    display:none;
+  }
+  .custom-panel.show{display:block}
+  .upload-row{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    margin-top:8px;
+  }
+  .upload-btn{
+    position:relative;
+    border:1px dashed rgba(255,255,255,0.2);
+    background:rgba(255,255,255,0.03);
+    border-radius:12px;
+    padding:10px;
+    text-align:center;
+    font-size:12px;
+    font-weight:600;
+    color:var(--text);
+    cursor:pointer;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:6px;
+    transition:background .16s ease,border-color .16s ease;
+  }
+  .upload-btn:hover{background:rgba(255,255,255,0.07);border-color:rgba(91,142,223,0.5)}
+  .upload-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+  .upload-preview{
+    width:44px;
+    height:44px;
+    border-radius:50%;
+    object-fit:cover;
+    background:#222228;
+    border:1px solid rgba(255,255,255,0.12);
+  }
+  .custom-note{
+    font-size:11px;
+    color:var(--muted);
+    margin:8px 0 0;
+    line-height:1.45;
+  }
   .lab-desc{
     margin:9px 0 0;
     font-size:12px;
@@ -804,15 +953,15 @@
           <div class="coin" id="coin">
             <div class="face front">
               <picture>
-                <source srcset="./assets/heads.webp?v=3" type="image/webp">
-                <img src="./assets/heads.png?v=2" alt="Heads - US One Cent Lincoln" width="1024" height="1024" decoding="async" draggable="false">
+                <source id="frontSource" srcset="./assets/heads.webp?v=3" type="image/webp">
+                <img id="frontImg" src="./assets/heads.png?v=2" alt="Heads - US One Cent Lincoln" width="1024" height="1024" decoding="async" draggable="false">
               </picture>
               <div class="glint" id="glintFront"></div>
             </div>
             <div class="face back">
               <picture>
-                <source srcset="./assets/tails.webp?v=3" type="image/webp">
-                <img src="./assets/tails.png?v=2" alt="Tails - US One Cent Lincoln Memorial" width="1024" height="1024" decoding="async" draggable="false">
+                <source id="backSource" srcset="./assets/tails.webp?v=3" type="image/webp">
+                <img id="backImg" src="./assets/tails.png?v=2" alt="Tails - US One Cent Lincoln Memorial" width="1024" height="1024" decoding="async" draggable="false">
               </picture>
               <div class="glint" id="glintBack"></div>
             </div>
@@ -829,11 +978,11 @@
   <section class="card" aria-label="Flip statistics">
     <div class="stats">
       <div class="stat-col heads">
-        <div class="num" id="heads">0</div>
+        <div class="num-line"><span class="num" id="heads">0</span><span class="winrate" id="headsRate">(0.0%)</span></div>
         <div class="label">Heads</div>
       </div>
       <div class="stat-col tails">
-        <div class="num" id="tails">0</div>
+        <div class="num-line"><span class="num" id="tails">0</span><span class="winrate" id="tailsRate">(0.0%)</span></div>
         <div class="label">Tails</div>
       </div>
     </div>
@@ -846,16 +995,86 @@
       <span class="streak-badge hidden" id="streakBadge"></span>
     </div>
     <div class="meta-row hidden" id="metaRow">
-      <span id="pctText"></span>
       <span class="dots" id="historyDots" aria-label="Recent 10 flips"></span>
     </div>
     <button class="reset" id="reset" type="button">Reset counter</button>
   </section>
-  <button class="source-pill" id="sourcePill" type="button" title="Open Randomness &amp; Fairness Lab">
-    <span class="dot-ind" aria-hidden="true"></span>
-    <span id="sourcePillText">Local CSPRNG · 硬件熵池</span>
-  </button>
+  <div class="pill-row">
+    <button class="coin-pill" id="coinPill" type="button" title="Switch coin style">
+      <span class="coin-swatch" id="coinSwatch" aria-hidden="true"></span>
+      <span id="coinPillText">林肯 1¢ · 换硬币</span>
+    </button>
+    <button class="source-pill" id="sourcePill" type="button" title="Open Randomness &amp; Fairness Lab">
+      <span class="dot-ind" aria-hidden="true"></span>
+      <span id="sourcePillText">Local CSPRNG · 硬件熵池</span>
+    </button>
+  </div>
 </main>
+
+<div class="modal-backdrop" id="coinModal" aria-hidden="true">
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="coinModalTitle">
+    <div class="modal-head">
+      <div class="modal-title" id="coinModalTitle">选择硬币样式</div>
+      <button class="modal-close" id="coinClose" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="coin-grid" id="coinGrid">
+      <button class="coin-opt active" type="button" data-coin="penny">
+        <img class="coin-thumb" src="./assets/heads.webp?v=3" alt="林肯 1¢">
+        <div class="coin-meta">
+          <div class="coin-name">林肯 1¢</div>
+          <div class="coin-sub">玫瑰铜 · 经典美分</div>
+        </div>
+      </button>
+      <button class="coin-opt" type="button" data-coin="halfdollar">
+        <img class="coin-thumb" src="./assets/half_heads.webp?v=1" alt="肯尼迪 50¢">
+        <div class="coin-meta">
+          <div class="coin-name">肯尼迪 50¢</div>
+          <div class="coin-sub">亮银 · 经典大银币</div>
+        </div>
+      </button>
+      <button class="coin-opt" type="button" data-coin="indian">
+        <img class="coin-thumb" src="./assets/indian_heads.webp?v=1" alt="1909 印第安 1¢">
+        <div class="coin-meta">
+          <div class="coin-name">1909 印第安 1¢</div>
+          <div class="coin-sub">复古铜 · 百年收藏币</div>
+        </div>
+      </button>
+      <button class="coin-opt" type="button" data-coin="gold">
+        <img class="coin-thumb" src="./assets/gold_heads.svg?v=1" alt="决策金币">
+        <div class="coin-meta">
+          <div class="coin-name">决策金币</div>
+          <div class="coin-sub">24K 黄金 · YES / NO</div>
+        </div>
+      </button>
+      <button class="coin-opt span-2" type="button" data-coin="custom">
+        <span class="coin-thumb-icon" aria-hidden="true">+</span>
+        <div class="coin-meta">
+          <div class="coin-name">自定义硬币</div>
+          <div class="coin-sub">本地上传任意正反面图片（自动裁圆，仅保存在本机浏览器）</div>
+        </div>
+      </button>
+    </div>
+    <div class="custom-panel" id="customPanel">
+      <div class="lab-sec-title" style="margin-bottom:2px">
+        <span>上传自定义正反面</span>
+        <span class="trace-mono" id="customStatusText">本地裁切 512px</span>
+      </div>
+      <div class="upload-row">
+        <label class="upload-btn">
+          <img class="upload-preview" id="customFrontPreview" src="./assets/heads.webp?v=3" alt="正面预览">
+          <span>选择正面 (Heads)</span>
+          <input type="file" accept="image/*" id="customFrontInput">
+        </label>
+        <label class="upload-btn">
+          <img class="upload-preview" id="customBackPreview" src="./assets/tails.webp?v=3" alt="反面预览">
+          <span>选择反面 (Tails)</span>
+          <input type="file" accept="image/*" id="customBackInput">
+        </label>
+      </div>
+      <p class="custom-note">图片仅在浏览器本地裁切并保存到 localStorage，不会上传至任何服务器。</p>
+    </div>
+  </div>
+</div>
 
 <div class="modal-backdrop" id="geekModal" aria-hidden="true">
   <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="geekModalTitle">
@@ -870,8 +1089,9 @@
         <span class="trace-mono" id="modeBadge">CSPRNG</span>
       </div>
       <div class="seg-ctrl" role="tablist" aria-label="Randomness source mode">
-        <button class="seg-opt active" type="button" data-mode="local" id="modeLocalBtn">本地加密 (CSPRNG)</button>
-        <button class="seg-opt" type="button" data-mode="cloud" id="modeCloudBtn">云端真随机 (TRNG)</button>
+        <button class="seg-opt active" type="button" data-mode="local" id="modeLocalBtn">本地加密</button>
+        <button class="seg-opt" type="button" data-mode="cloud" id="modeCloudBtn">云端信标</button>
+        <button class="seg-opt" type="button" data-mode="quantum" id="modeQuantumBtn">量子光学</button>
       </div>
       <p class="lab-desc" id="modeDesc">调用设备系统内核硬件熵池（热噪声/抖动）并经 1-bit 无偏提取，零延迟且离线可用。</p>
       <div class="trace-box" id="traceBox">
@@ -916,14 +1136,31 @@
 
   var headsEl = document.getElementById("heads");
   var tailsEl = document.getElementById("tails");
+  var headsRateEl = document.getElementById("headsRate");
+  var tailsRateEl = document.getElementById("tailsRate");
   var barEl = document.getElementById("bar");
   var barH = document.getElementById("barHeads");
   var barT = document.getElementById("barTails");
   var totalEl = document.getElementById("total");
   var streakBadge = document.getElementById("streakBadge");
   var metaRow = document.getElementById("metaRow");
-  var pctText = document.getElementById("pctText");
   var historyDots = document.getElementById("historyDots");
+  var frontSource = document.getElementById("frontSource");
+  var frontImg = document.getElementById("frontImg");
+  var backSource = document.getElementById("backSource");
+  var backImg = document.getElementById("backImg");
+  var coinPill = document.getElementById("coinPill");
+  var coinSwatch = document.getElementById("coinSwatch");
+  var coinPillText = document.getElementById("coinPillText");
+  var coinModal = document.getElementById("coinModal");
+  var coinClose = document.getElementById("coinClose");
+  var coinOpts = document.querySelectorAll(".coin-opt");
+  var customPanel = document.getElementById("customPanel");
+  var customStatusText = document.getElementById("customStatusText");
+  var customFrontPreview = document.getElementById("customFrontPreview");
+  var customBackPreview = document.getElementById("customBackPreview");
+  var customFrontInput = document.getElementById("customFrontInput");
+  var customBackInput = document.getElementById("customBackInput");
   var resultEl = document.getElementById("result");
   var hintEl = document.getElementById("hint");
   var ambientGlow = document.getElementById("ambientGlow");
@@ -942,6 +1179,7 @@
   var geekClose = document.getElementById("geekClose");
   var modeLocalBtn = document.getElementById("modeLocalBtn");
   var modeCloudBtn = document.getElementById("modeCloudBtn");
+  var modeQuantumBtn = document.getElementById("modeQuantumBtn");
   var modeBadge = document.getElementById("modeBadge");
   var modeDesc = document.getElementById("modeDesc");
   var traceSummary = document.getElementById("traceSummary");
@@ -970,6 +1208,84 @@
     null;
   var isIOSLike = !vibrateFn && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || navigator.maxTouchPoints > 0);
 
+  var COIN_PRESETS = {
+    penny: {
+      name: "林肯 1¢",
+      frontWebp: "./assets/heads.webp?v=3",
+      frontFallback: "./assets/heads.png?v=2",
+      frontAlt: "Heads - US One Cent Lincoln",
+      backWebp: "./assets/tails.webp?v=3",
+      backFallback: "./assets/tails.png?v=2",
+      backAlt: "Tails - US One Cent Lincoln Memorial",
+      edgeA: "#9a6d58",
+      edgeB: "#c89a82",
+      swatch: "linear-gradient(135deg,#e4b494,#9a6d58)",
+      ripple: "218,154,114"
+    },
+    halfdollar: {
+      name: "肯尼迪 50¢",
+      frontWebp: "./assets/half_heads.webp?v=1",
+      frontFallback: "./assets/half_heads.webp?v=1",
+      frontAlt: "Heads - US Half Dollar Kennedy",
+      backWebp: "./assets/half_tails.webp?v=1",
+      backFallback: "./assets/half_tails.webp?v=1",
+      backAlt: "Tails - US Half Dollar Eagle",
+      edgeA: "#8d94a0",
+      edgeB: "#d4dae3",
+      swatch: "linear-gradient(135deg,#eef1f6,#8d94a0)",
+      ripple: "205,214,228"
+    },
+    indian: {
+      name: "1909 印第安 1¢",
+      frontWebp: "./assets/indian_heads.webp?v=1",
+      frontFallback: "./assets/indian_heads.webp?v=1",
+      frontAlt: "Heads - 1909 Indian Head Cent",
+      backWebp: "./assets/indian_tails.webp?v=1",
+      backFallback: "./assets/indian_tails.webp?v=1",
+      backAlt: "Tails - 1909 Indian Cent Wreath",
+      edgeA: "#8d522d",
+      edgeB: "#c5804b",
+      swatch: "linear-gradient(135deg,#d69a5c,#7c4620)",
+      ripple: "208,142,84"
+    },
+    gold: {
+      name: "决策金币",
+      frontWebp: "./assets/gold_heads.svg?v=1",
+      frontFallback: "./assets/gold_heads.svg?v=1",
+      frontAlt: "Heads - Gold Decision Coin YES",
+      backWebp: "./assets/gold_tails.svg?v=1",
+      backFallback: "./assets/gold_tails.svg?v=1",
+      backAlt: "Tails - Gold Decision Coin NO",
+      edgeA: "#a97c1e",
+      edgeB: "#f0ca63",
+      swatch: "linear-gradient(135deg,#ffe998,#b58218)",
+      ripple: "242,201,76"
+    },
+    custom: {
+      name: "自定义硬币",
+      frontWebp: "./assets/heads.webp?v=3",
+      frontFallback: "./assets/heads.png?v=2",
+      frontAlt: "Heads - Custom Coin",
+      backWebp: "./assets/tails.webp?v=3",
+      backFallback: "./assets/tails.png?v=2",
+      backAlt: "Tails - Custom Coin",
+      edgeA: "#7a7d86",
+      edgeB: "#b3b7c2",
+      swatch: "linear-gradient(135deg,#9fa4b0,#525660)",
+      ripple: "180,188,204"
+    }
+  };
+
+  var CUSTOM_FRONT_KEY = "flipcoin.custom.front";
+  var CUSTOM_BACK_KEY = "flipcoin.custom.back";
+  var customFrontData = null;
+  var customBackData = null;
+  try {
+    customFrontData = localStorage.getItem(CUSTOM_FRONT_KEY);
+    customBackData = localStorage.getItem(CUSTOM_BACK_KEY);
+  } catch (err) {}
+
+  var edgeSlices = [];
   // Build 9 metallic edge slices between -4px and +4px so the coin has genuine 3D thickness
   (function buildCoinEdge() {
     var frag = document.createDocumentFragment();
@@ -977,16 +1293,16 @@
     for (var z = -4; z <= 4; z += 1) {
       var slice = document.createElement("div");
       slice.className = "edge";
-      var tone = (z % 2 === 0) ? "#9a6d58" : "#c89a82";
-      slice.style.background = tone;
+      slice.style.background = (z % 2 === 0) ? "#9a6d58" : "#c89a82";
       slice.style.transform = "translateZ(" + z + "px)";
+      edgeSlices.push(slice);
       frag.appendChild(slice);
     }
     coin.insertBefore(frag, backFace);
   })();
 
   function loadState() {
-    var state = { heads: 0, tails: 0, lastResult: null, history: [], muted: false, haptics: true, rngMode: "local", streak: 0, streakSide: null };
+    var state = { heads: 0, tails: 0, lastResult: null, history: [], muted: false, haptics: true, rngMode: "local", coinStyle: "penny", streak: 0, streakSide: null };
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -999,7 +1315,8 @@
         }
         if (typeof parsed.muted === "boolean") state.muted = parsed.muted;
         if (typeof parsed.haptics === "boolean") state.haptics = parsed.haptics;
-        if (parsed.rngMode === "local" || parsed.rngMode === "cloud") state.rngMode = parsed.rngMode;
+        if (parsed.rngMode === "local" || parsed.rngMode === "cloud" || parsed.rngMode === "quantum") state.rngMode = parsed.rngMode;
+        if (parsed.coinStyle && COIN_PRESETS[parsed.coinStyle]) state.coinStyle = parsed.coinStyle;
         if (Number.isInteger(parsed.streak) && parsed.streak >= 0) state.streak = parsed.streak;
         if (parsed.streakSide === "heads" || parsed.streakSide === "tails") state.streakSide = parsed.streakSide;
         return state;
@@ -1264,23 +1581,126 @@
 
     document.body.classList.toggle("ios-haptics-on", Boolean(state.haptics && isIOSLike));
     document.body.classList.toggle("cloud-on", state.rngMode === "cloud");
+    document.body.classList.toggle("quantum-on", state.rngMode === "quantum");
     updateModeUI();
   }
 
+  function applyCoinStyle(styleId) {
+    var id = COIN_PRESETS[styleId] ? styleId : "penny";
+    var preset = COIN_PRESETS[id];
+    var fSrc = preset.frontWebp;
+    var fFb = preset.frontFallback;
+    var bSrc = preset.backWebp;
+    var bFb = preset.backFallback;
+
+    if (id === "custom") {
+      if (customFrontData) { fSrc = customFrontData; fFb = customFrontData; }
+      if (customBackData) { bSrc = customBackData; bFb = customBackData; }
+    }
+
+    if (fSrc.indexOf(".svg") !== -1 || fSrc.indexOf("data:") === 0) {
+      frontSource.removeAttribute("type");
+    } else {
+      frontSource.setAttribute("type", "image/webp");
+    }
+    if (bSrc.indexOf(".svg") !== -1 || bSrc.indexOf("data:") === 0) {
+      backSource.removeAttribute("type");
+    } else {
+      backSource.setAttribute("type", "image/webp");
+    }
+
+    frontSource.setAttribute("srcset", fSrc);
+    frontImg.setAttribute("src", fFb);
+    frontImg.setAttribute("alt", preset.frontAlt);
+
+    backSource.setAttribute("srcset", bSrc);
+    backImg.setAttribute("src", bFb);
+    backImg.setAttribute("alt", preset.backAlt);
+
+    for (var i = 0; i < edgeSlices.length; i++) {
+      var z = i - 4;
+      edgeSlices[i].style.background = (z % 2 === 0) ? preset.edgeA : preset.edgeB;
+    }
+
+    coinSwatch.style.background = preset.swatch;
+    coinPillText.textContent = preset.name + " · 换硬币";
+
+    for (var j = 0; j < coinOpts.length; j++) {
+      coinOpts[j].classList.toggle("active", coinOpts[j].getAttribute("data-coin") === id);
+    }
+    customPanel.classList.toggle("show", id === "custom");
+    if (customFrontData) customFrontPreview.src = customFrontData;
+    if (customBackData) customBackPreview.src = customBackData;
+  }
+
+  function processCustomCoinFile(file, side) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var img = new Image();
+      img.onload = function () {
+        var size = 512;
+        var canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        var ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, size, size);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+
+        var minDim = Math.min(img.width, img.height);
+        var sx = (img.width - minDim) / 2;
+        var sy = (img.height - minDim) / 2;
+        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+        ctx.restore();
+
+        var dataUrl = canvas.toDataURL("image/webp", 0.86);
+        if (!dataUrl || dataUrl.indexOf("data:image/webp") !== 0) {
+          dataUrl = canvas.toDataURL("image/png");
+        }
+        try {
+          localStorage.setItem(side === "front" ? CUSTOM_FRONT_KEY : CUSTOM_BACK_KEY, dataUrl);
+          customStatusText.textContent = "已保存本机";
+        } catch (err) {
+          customStatusText.textContent = "图片较大，仅本次生效";
+        }
+        if (side === "front") customFrontData = dataUrl; else customBackData = dataUrl;
+        state.coinStyle = "custom";
+        persist();
+        applyCoinStyle("custom");
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   function updateModeUI() {
-    var isCloud = state.rngMode === "cloud";
-    modeLocalBtn.classList.toggle("active", !isCloud);
-    modeCloudBtn.classList.toggle("active", isCloud);
-    modeBadge.textContent = isCloud ? "CLOUD TRNG" : "CSPRNG";
-    modeDesc.textContent = isCloud
-      ? "通过 Cloudflare Worker 并行采集 drand 分布式信标与 RANDOM.ORG 大气噪声，结合边缘熵 SHA-256 白化；超时或断网自动回落本地。"
-      : "调用设备系统内核硬件熵池（热噪声/抖动）并经 1-bit 无偏提取，零延迟且离线可用。";
+    var m = state.rngMode;
+    modeLocalBtn.classList.toggle("active", m === "local");
+    modeCloudBtn.classList.toggle("active", m === "cloud");
+    modeQuantumBtn.classList.toggle("active", m === "quantum");
+    if (m === "quantum") {
+      modeBadge.textContent = "QUANTUM QRNG";
+      modeDesc.textContent = "接入德国 LfD 实验室 ID Quantique 单光子量子光学随机硬件，混合边缘熵经 SHA-256 白化；超时或离线自动回落。";
+    } else if (m === "cloud") {
+      modeBadge.textContent = "CLOUD TRNG";
+      modeDesc.textContent = "通过 Cloudflare Worker 并行采集 drand 分布式信标与 RANDOM.ORG 大气噪声，结合边缘熵 SHA-256 白化；超时或断网自动回落本地。";
+    } else {
+      modeBadge.textContent = "CSPRNG";
+      modeDesc.textContent = "调用设备系统内核硬件熵池（热噪声/抖动）并经 1-bit 无偏提取，零延迟且离线可用。";
+    }
     renderTraceUI();
   }
 
   function renderTraceUI() {
     if (!lastTrace) {
-      if (state.rngMode === "cloud") {
+      if (state.rngMode === "quantum") {
+        sourcePill.className = "source-pill quantum";
+        sourcePillText.textContent = "Quantum QRNG · 单光子光学";
+      } else if (state.rngMode === "cloud") {
         sourcePill.className = "source-pill cloud";
         sourcePillText.textContent = "Cloud TRNG · drand + 大气噪声";
       } else {
@@ -1292,7 +1712,24 @@
       return;
     }
 
-    if (lastTrace.mode === "cloud") {
+    if (lastTrace.mode === "quantum") {
+      sourcePill.className = "source-pill quantum";
+      var qLabel = ["Quantum QRNG"];
+      if (lastTrace.quantumRaw) {
+        qLabel.push("QRN 0x" + lastTrace.quantumRaw);
+      } else if (lastTrace.drandRound) {
+        qLabel.push("drand #" + lastTrace.drandRound);
+      }
+      if (lastTrace.colo) qLabel.push(lastTrace.colo);
+      if (typeof lastTrace.latencyMs === "number") qLabel.push(lastTrace.latencyMs + "ms");
+      sourcePillText.textContent = qLabel.join(" · ");
+
+      var qExtra = lastTrace.quantumRaw ? " · QRN 0x" + lastTrace.quantumRaw : (lastTrace.drandRound ? " · drand #" + lastTrace.drandRound : "");
+      traceSummary.innerHTML =
+        "结果：<b>" + (lastTrace.isTails ? "Tails" : "Heads") + "</b> · 节点 " +
+        (lastTrace.colo || "EDGE") + " (" + lastTrace.latencyMs + "ms)" + qExtra +
+        "<br><span class=\"trace-mono\">SHA-256 指纹: 0x" + lastTrace.entropyHex + "</span>";
+    } else if (lastTrace.mode === "cloud") {
       sourcePill.className = "source-pill cloud";
       var hasDrand = lastTrace.sources.indexOf("drand-quicknet") !== -1;
       var hasOrg = lastTrace.sources.indexOf("random.org-atmospheric") !== -1;
@@ -1328,8 +1765,12 @@
     traceTags.innerHTML = "";
     for (var i = 0; i < lastTrace.sources.length; i++) {
       var tag = document.createElement("span");
-      tag.className = "trace-tag" + (lastTrace.mode === "cloud" ? " cloud" : "");
-      tag.textContent = lastTrace.sources[i];
+      var srcName = lastTrace.sources[i];
+      var cls = "trace-tag";
+      if (srcName === "lfd-quantum-optics") cls += " quantum";
+      else if (lastTrace.mode === "cloud" || lastTrace.mode === "quantum") cls += " cloud";
+      tag.className = cls;
+      tag.textContent = srcName;
       traceTags.appendChild(tag);
     }
   }
@@ -1375,17 +1816,20 @@
       barEl.classList.add("empty");
       barH.style.width = "0%";
       barT.style.width = "0%";
+      headsRateEl.textContent = "(0.0%)";
+      tailsRateEl.textContent = "(0.0%)";
       metaRow.classList.add("hidden");
       streakBadge.className = "streak-badge hidden";
       resetBtn.disabled = true;
       hintEl.classList.remove("subtle");
     } else {
       barEl.classList.remove("empty");
-      var pctH = (state.heads / total) * 100;
-      var pctT = 100 - pctH;
-      barH.style.width = pctH.toFixed(2) + "%";
-      barT.style.width = pctT.toFixed(2) + "%";
-      pctText.textContent = Math.round(pctH) + "% / " + Math.round(pctT) + "%";
+      var pctH = Number(((state.heads / total) * 100).toFixed(1));
+      var pctT = Number((100 - pctH).toFixed(1));
+      barH.style.width = ((state.heads / total) * 100).toFixed(2) + "%";
+      barT.style.width = (100 - (state.heads / total) * 100).toFixed(2) + "%";
+      headsRateEl.textContent = "(" + pctH.toFixed(1) + "%)";
+      tailsRateEl.textContent = "(" + pctT.toFixed(1) + "%)";
 
       historyDots.innerHTML = "";
       var len = state.history.length;
@@ -1580,13 +2024,15 @@
     return 1 - (1 - x) * (1 - x);
   }
 
-  function requestCloudFlip(jitter) {
+  function requestCloudFlip(jitter, mode) {
     if (typeof fetch !== "function" || typeof AbortController !== "function") {
       return Promise.resolve(null);
     }
+    var reqMode = mode === "quantum" ? "quantum" : "cloud";
+    var timeoutMs = reqMode === "quantum" ? 1600 : 1350;
     var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, 1350);
-    return fetch("./api/flip?jitter=" + encodeURIComponent(jitter), {
+    var timer = setTimeout(function () { controller.abort(); }, timeoutMs);
+    return fetch("./api/flip?mode=" + reqMode + "&jitter=" + encodeURIComponent(jitter), {
       signal: controller.signal,
       cache: "no-store"
     })
@@ -1616,7 +2062,8 @@
     var totalDelta = spins * 360 + deltaMod;
     var targetAngle = startAngle + totalDelta;
 
-    var useCloud = state.rngMode === "cloud";
+    var remoteMode = (state.rngMode === "cloud" || state.rngMode === "quantum") ? state.rngMode : null;
+    var useCloud = Boolean(remoteMode);
     var duration = reduceMotion ? 350 : (useCloud ? 1750 : 1550);
     var coinHeight = wrap.clientWidth || 260;
     var peakLift = reduceMotion ? coinHeight * 0.1 : coinHeight * 0.5 * power;
@@ -1627,7 +2074,8 @@
     ambientGlow.className = "ambient-glow flipping";
 
     var tossCenter = getCoinCenter();
-    emitRipple(tossCenter.x, tossCenter.y, "218,154,114", tossCenter.r * 0.9, tossCenter.r * 1.42, 0.45, 0.42, 2.2, 0);
+    var activePreset = COIN_PRESETS[state.coinStyle] || COIN_PRESETS.penny;
+    emitRipple(tossCenter.x, tossCenter.y, activePreset.ripple, tossCenter.r * 0.9, tossCenter.r * 1.42, 0.45, 0.42, 2.2, 0);
     playTossSound();
 
     var pendingCloudData = null;
@@ -1639,7 +2087,7 @@
 
     if (useCloud) {
       var jitterStr = (typeof performance !== "undefined" ? performance.now() : Date.now()).toFixed(3);
-      requestCloudFlip(jitterStr).then(function (data) {
+      requestCloudFlip(jitterStr, remoteMode).then(function (data) {
         if (data && typeof data.isTails === "boolean") {
           pendingCloudData = data;
           cloudResolved = true;
@@ -1763,9 +2211,10 @@
 
       if (useCloud && cloudResolved && pendingCloudData) {
         lastTrace = {
-          mode: "cloud",
+          mode: pendingCloudData.mode === "quantum" ? "quantum" : "cloud",
           isTails: isTails,
           entropyHex: pendingCloudData.entropyHex,
+          quantumRaw: pendingCloudData.quantumRaw || null,
           sources: pendingCloudData.sources || ["cf-edge-csprng"],
           drandRound: pendingCloudData.drandRound,
           colo: pendingCloudData.colo,
@@ -2073,17 +2522,57 @@
       flip(1);
     }
   });
+  function openCoinModal() {
+    coinModal.classList.add("open");
+    coinModal.setAttribute("aria-hidden", "false");
+  }
+
+  function closeCoinModal() {
+    coinModal.classList.remove("open");
+    coinModal.setAttribute("aria-hidden", "true");
+  }
+
+  function isAnyModalOpen() {
+    return geekModal.classList.contains("open") || coinModal.classList.contains("open");
+  }
+
   window.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && geekModal.classList.contains("open")) {
-      closeGeekModal();
-      return;
+    if (e.key === "Escape") {
+      if (geekModal.classList.contains("open")) { closeGeekModal(); return; }
+      if (coinModal.classList.contains("open")) { closeCoinModal(); return; }
     }
-    if (geekModal.classList.contains("open")) return;
-    if (e.code === "Space" && document.activeElement !== wrap && document.activeElement !== resetBtn && document.activeElement !== muteBtn && document.activeElement !== hapticBtn && document.activeElement !== geekBtn && document.activeElement !== sourcePill) {
+    if (isAnyModalOpen()) return;
+    if (e.code === "Space" && document.activeElement !== wrap && document.activeElement !== resetBtn && document.activeElement !== muteBtn && document.activeElement !== hapticBtn && document.activeElement !== geekBtn && document.activeElement !== sourcePill && document.activeElement !== coinPill) {
       e.preventDefault();
       coin.style.transition = "";
       flip(1);
     }
+  });
+
+  coinPill.addEventListener("click", function (e) {
+    e.stopPropagation();
+    openCoinModal();
+  });
+  coinClose.addEventListener("click", closeCoinModal);
+  coinModal.addEventListener("click", function (e) {
+    if (e.target === coinModal) closeCoinModal();
+  });
+  for (var ci = 0; ci < coinOpts.length; ci++) {
+    coinOpts[ci].addEventListener("click", function () {
+      var id = this.getAttribute("data-coin");
+      state.coinStyle = id;
+      persist();
+      applyCoinStyle(id);
+      if (id !== "custom") {
+        setTimeout(closeCoinModal, 140);
+      }
+    });
+  }
+  customFrontInput.addEventListener("change", function () {
+    if (this.files && this.files[0]) processCustomCoinFile(this.files[0], "front");
+  });
+  customBackInput.addEventListener("change", function () {
+    if (this.files && this.files[0]) processCustomCoinFile(this.files[0], "back");
   });
 
   geekBtn.addEventListener("click", function (e) {
@@ -2110,6 +2599,14 @@
     updateControlUI();
     if (typeof fetch === "function") {
       fetch("./api/flip", { method: "OPTIONS", cache: "no-store" }).catch(function () {});
+    }
+  });
+  modeQuantumBtn.addEventListener("click", function () {
+    state.rngMode = "quantum";
+    persist();
+    updateControlUI();
+    if (typeof fetch === "function") {
+      fetch("./api/flip?mode=quantum", { method: "OPTIONS", cache: "no-store" }).catch(function () {});
     }
   });
 
@@ -2163,6 +2660,7 @@
   });
 
   // Initial render
+  applyCoinStyle(state.coinStyle);
   applyPose(currentAngle, 0, 0, 0, 1);
   updateShadow(0, 1);
   updateGlint(currentAngle);
