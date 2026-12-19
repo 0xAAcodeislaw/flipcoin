@@ -1040,7 +1040,7 @@
         </div>
       </button>
       <button class="coin-opt" type="button" data-coin="gold">
-        <img class="coin-thumb" src="./assets/gold_heads.svg?v=1" alt="决策金币">
+        <img class="coin-thumb" src="./assets/gold_heads.svg?v=2" alt="决策金币">
         <div class="coin-meta">
           <div class="coin-name">决策金币</div>
           <div class="coin-sub">24K 黄金 · YES / NO</div>
@@ -1250,11 +1250,11 @@
     },
     gold: {
       name: "决策金币",
-      frontWebp: "./assets/gold_heads.svg?v=1",
-      frontFallback: "./assets/gold_heads.svg?v=1",
+      frontWebp: "./assets/gold_heads.svg?v=2",
+      frontFallback: "./assets/gold_heads.svg?v=2",
       frontAlt: "Heads - Gold Decision Coin YES",
-      backWebp: "./assets/gold_tails.svg?v=1",
-      backFallback: "./assets/gold_tails.svg?v=1",
+      backWebp: "./assets/gold_tails.svg?v=2",
+      backFallback: "./assets/gold_tails.svg?v=2",
       backAlt: "Tails - Gold Decision Coin NO",
       edgeA: "#a97c1e",
       edgeB: "#f0ca63",
@@ -1620,6 +1620,18 @@
     for (var i = 0; i < edgeSlices.length; i++) {
       var z = i - 4;
       edgeSlices[i].style.background = (z % 2 === 0) ? preset.edgeA : preset.edgeB;
+    }
+
+    var faceEls = coin.querySelectorAll(".face");
+    var faceBg = preset.swatch;
+    for (var fi = 0; fi < faceEls.length; fi++) {
+      faceEls[fi].style.background = faceBg;
+    }
+    if (fSrc && fSrc.indexOf("data:") !== 0) {
+      var pf = new Image(); pf.src = fSrc;
+    }
+    if (bSrc && bSrc.indexOf("data:") !== 0) {
+      var pb = new Image(); pb.src = bSrc;
     }
 
     coinSwatch.style.background = preset.swatch;
@@ -2029,7 +2041,7 @@
       return Promise.resolve(null);
     }
     var reqMode = mode === "quantum" ? "quantum" : "cloud";
-    var timeoutMs = reqMode === "quantum" ? 1600 : 1350;
+    var timeoutMs = reqMode === "quantum" ? 2400 : 1350;
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, timeoutMs);
     return fetch("./api/flip?mode=" + reqMode + "&jitter=" + encodeURIComponent(jitter), {

@@ -51,7 +51,7 @@
   </text>
 
   <g filter="url(#emboss)">
-    <text x="512" y="575" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display',Georgia,serif" font-size="250" font-weight="900" letter-spacing="10" fill="url(#goldText)" stroke="#7c5208" stroke-width="6">YES</text>
+    <text x="512" y="575" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display',Georgia,serif" font-size="250" font-weight="900" letter-spacing="10" fill="url(#goldText)" stroke="#7c5208" stroke-width="5" stroke-linejoin="round" paint-order="stroke fill">YES</text>
   </g>
 
   <circle cx="512" cy="512" r="452" fill="url(#goldSheen)"/>

@@ -5,7 +5,7 @@ const RANDOM_ORG_URL =
 const LFD_QRNG_URL =
   "https://lfdr.de/qrng_api/qrng?length=4&format=HEX";
 const EXTERNAL_TIMEOUT_MS = 420;
-const QUANTUM_TIMEOUT_MS = 900;
+const QUANTUM_TIMEOUT_MS = 2000;
 
 async function fetchWithTimeout(url, timeoutMs) {
   const controller = new AbortController();
