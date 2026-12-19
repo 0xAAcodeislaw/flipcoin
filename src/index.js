@@ -2,10 +2,8 @@ const DRAND_URL =
   "https://drand.cloudflare.com/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/latest";
 const RANDOM_ORG_URL =
   "https://www.random.org/integers/?num=4&min=0&max=255&col=4&base=10&format=plain&rnd=new";
-const LFD_QRNG_URL =
-  "https://lfdr.de/qrng_api/qrng?length=4&format=HEX";
-const EXTERNAL_TIMEOUT_MS = 420;
-const QUANTUM_TIMEOUT_MS = 2000;
+const DRAND_TIMEOUT_MS = 600;
+const RANDOM_ORG_TIMEOUT_MS = 950;
 
 async function fetchWithTimeout(url, timeoutMs) {
   const controller = new AbortController();
@@ -13,7 +11,10 @@ async function fetchWithTimeout(url, timeoutMs) {
   try {
     return await fetch(url, {
       signal: controller.signal,
-      headers: { "cache-control": "no-cache" },
+      headers: {
+        "user-agent": "FlipCoin/1.0",
+        "cache-control": "no-cache",
+      },
     });
   } finally {
     clearTimeout(timer);
@@ -41,7 +42,7 @@ function bytesToHex(bytes) {
 
 async function fetchDrandEntropy() {
   try {
-    const res = await fetchWithTimeout(DRAND_URL, EXTERNAL_TIMEOUT_MS);
+    const res = await fetchWithTimeout(DRAND_URL, DRAND_TIMEOUT_MS);
     if (!res.ok) return null;
     const data = await res.json();
     const bytes = hexToBytes(data.randomness);
@@ -58,7 +59,7 @@ async function fetchDrandEntropy() {
 
 async function fetchRandomOrgEntropy() {
   try {
-    const res = await fetchWithTimeout(RANDOM_ORG_URL, EXTERNAL_TIMEOUT_MS);
+    const res = await fetchWithTimeout(RANDOM_ORG_URL, RANDOM_ORG_TIMEOUT_MS);
     if (!res.ok) return null;
     const text = await res.text();
     const nums = text
@@ -70,24 +71,6 @@ async function fetchRandomOrgEntropy() {
     return {
       source: "random.org-atmospheric",
       bytes: new Uint8Array(nums),
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function fetchLfdQuantumEntropy() {
-  try {
-    const res = await fetchWithTimeout(LFD_QRNG_URL, QUANTUM_TIMEOUT_MS);
-    if (!res.ok) return null;
-    const data = await res.json();
-    const rawHex = typeof data.qrn === "string" ? data.qrn.trim() : "";
-    const bytes = hexToBytes(rawHex);
-    if (!bytes || bytes.length === 0) return null;
-    return {
-      source: "lfd-quantum-optics",
-      rawHex: rawHex.toLowerCase(),
-      bytes,
     };
   } catch {
     return null;
@@ -115,51 +98,32 @@ async function handleApiFlip(request) {
 
   const startMs = Date.now();
   const url = new URL(request.url);
-  const mode = url.searchParams.get("mode") === "quantum" ? "quantum" : "cloud";
   const rawJitter = (url.searchParams.get("jitter") || "").slice(0, 64);
+
+  const [drandResult, randomOrgResult] = await Promise.all([
+    fetchDrandEntropy(),
+    fetchRandomOrgEntropy(),
+  ]);
 
   const edgeBytes = new Uint8Array(32);
   crypto.getRandomValues(edgeBytes);
 
   const metaEncoder = new TextEncoder();
-  const metaBytes = metaEncoder.encode(`${Date.now()}|${rawJitter}|${mode}|${request.cf?.colo || ""}`);
+  const metaBytes = metaEncoder.encode(`${Date.now()}|${rawJitter}|${request.cf?.colo || ""}`);
 
   const chunks = [edgeBytes, metaBytes];
   const sources = [];
   let drandRound = null;
-  let quantumRaw = null;
 
-  if (mode === "quantum") {
-    const [quantumResult, drandResult] = await Promise.all([
-      fetchLfdQuantumEntropy(),
-      fetchDrandEntropy(),
-    ]);
-    if (quantumResult) {
-      chunks.push(quantumResult.bytes);
-      sources.push(quantumResult.source);
-      quantumRaw = quantumResult.rawHex;
-    }
-    if (drandResult) {
-      chunks.push(drandResult.bytes);
-      sources.push(drandResult.source);
-      drandRound = drandResult.round;
-    }
-  } else {
-    const [drandResult, randomOrgResult] = await Promise.all([
-      fetchDrandEntropy(),
-      fetchRandomOrgEntropy(),
-    ]);
-    if (drandResult) {
-      chunks.push(drandResult.bytes);
-      sources.push(drandResult.source);
-      drandRound = drandResult.round;
-    }
-    if (randomOrgResult) {
-      chunks.push(randomOrgResult.bytes);
-      sources.push(randomOrgResult.source);
-    }
+  if (drandResult) {
+    chunks.push(drandResult.bytes);
+    sources.push(drandResult.source);
+    drandRound = drandResult.round;
   }
-
+  if (randomOrgResult) {
+    chunks.push(randomOrgResult.bytes);
+    sources.push(randomOrgResult.source);
+  }
   sources.push("cf-edge-csprng");
 
   const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
@@ -180,10 +144,8 @@ async function handleApiFlip(request) {
   console.log(
     JSON.stringify({
       event: "api_flip",
-      mode,
       sources,
       drandRound,
-      hasQuantum: Boolean(quantumRaw),
       colo,
       latencyMs,
     })
@@ -191,11 +153,9 @@ async function handleApiFlip(request) {
 
   return Response.json(
     {
-      mode,
       result: isTails ? "tails" : "heads",
       isTails,
       entropyHex,
-      quantumRaw,
       sources,
       drandRound,
       colo,

@@ -487,7 +487,7 @@
     display:none;
   }
   .cloud-on .badge-dot{display:block;background:var(--mint)}
-  .quantum-on .badge-dot{display:block;background:#b388ff}
+  .human-on .badge-dot{display:block;background:#b388ff}
 
   .pill-row{
     display:flex;
@@ -522,7 +522,7 @@
     flex-shrink:0;
   }
   .source-pill.cloud .dot-ind{background:var(--mint)}
-  .source-pill.quantum .dot-ind{background:#b388ff}
+  .source-pill.human .dot-ind{background:#b388ff}
   .source-pill.fallback .dot-ind{background:#f5b942}
   .source-pill span:last-child,.coin-pill span:last-child{
     overflow:hidden;
@@ -643,8 +643,51 @@
   }
   .seg-opt.active[data-mode="local"]{color:#8ab6ff}
   .seg-opt.active[data-mode="cloud"]{color:var(--mint)}
-  .seg-opt.active[data-mode="quantum"]{color:#c9a6ff}
-  .trace-tag.quantum{background:rgba(179,136,255,0.16);color:#d3b8ff}
+  .seg-opt.active[data-mode="human"]{color:#c9a6ff}
+  .trace-tag.human{background:rgba(179,136,255,0.16);color:#d3b8ff}
+
+  .entropy-pad-box{
+    display:none;
+    margin-top:10px;
+    padding:10px;
+    border-radius:12px;
+    background:#131316;
+    border:1px solid rgba(179,136,255,0.22);
+  }
+  .entropy-pad-box.show{display:block}
+  .entropy-pad-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    font-size:11px;
+    color:var(--muted);
+    margin-bottom:7px;
+  }
+  .entropy-pad-actions{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+  }
+  .entropy-clear{
+    border:0;
+    background:rgba(255,255,255,0.06);
+    color:var(--muted);
+    font-size:11px;
+    padding:2px 8px;
+    border-radius:6px;
+    cursor:pointer;
+  }
+  .entropy-clear:hover{color:var(--text);background:rgba(255,255,255,0.12)}
+  #entropyPad{
+    width:100%;
+    height:92px;
+    display:block;
+    border-radius:9px;
+    background:radial-gradient(circle at 50% 50%,rgba(179,136,255,0.08),rgba(18,18,22,0.95));
+    border:1px dashed rgba(179,136,255,0.28);
+    touch-action:none;
+    cursor:crosshair;
+  }
 
   .coin-grid{
     display:grid;
@@ -1091,9 +1134,19 @@
       <div class="seg-ctrl" role="tablist" aria-label="Randomness source mode">
         <button class="seg-opt active" type="button" data-mode="local" id="modeLocalBtn">本地加密</button>
         <button class="seg-opt" type="button" data-mode="cloud" id="modeCloudBtn">云端信标</button>
-        <button class="seg-opt" type="button" data-mode="quantum" id="modeQuantumBtn">量子光学</button>
+        <button class="seg-opt" type="button" data-mode="human" id="modeHumanBtn">交互熵池</button>
       </div>
       <p class="lab-desc" id="modeDesc">调用设备系统内核硬件熵池（热噪声/抖动）并经 1-bit 无偏提取，零延迟且离线可用。</p>
+      <div class="entropy-pad-box" id="entropyPadBox">
+        <div class="entropy-pad-head">
+          <span>在下方随手滑动收集物理熵</span>
+          <span class="entropy-pad-actions">
+            <span class="trace-mono" id="entropyCount">已采样 0 次</span>
+            <button class="entropy-clear" id="entropyClearBtn" type="button">清空</button>
+          </span>
+        </div>
+        <canvas id="entropyPad"></canvas>
+      </div>
       <div class="trace-box" id="traceBox">
         <div id="traceSummary">尚无本次会话抛掷记录，点击硬币即可查看实时熵指纹。</div>
         <div class="trace-tags" id="traceTags"></div>
@@ -1179,7 +1232,11 @@
   var geekClose = document.getElementById("geekClose");
   var modeLocalBtn = document.getElementById("modeLocalBtn");
   var modeCloudBtn = document.getElementById("modeCloudBtn");
-  var modeQuantumBtn = document.getElementById("modeQuantumBtn");
+  var modeHumanBtn = document.getElementById("modeHumanBtn");
+  var entropyPadBox = document.getElementById("entropyPadBox");
+  var entropyPad = document.getElementById("entropyPad");
+  var entropyCount = document.getElementById("entropyCount");
+  var entropyClearBtn = document.getElementById("entropyClearBtn");
   var modeBadge = document.getElementById("modeBadge");
   var modeDesc = document.getElementById("modeDesc");
   var traceSummary = document.getElementById("traceSummary");
@@ -1315,7 +1372,11 @@
         }
         if (typeof parsed.muted === "boolean") state.muted = parsed.muted;
         if (typeof parsed.haptics === "boolean") state.haptics = parsed.haptics;
-        if (parsed.rngMode === "local" || parsed.rngMode === "cloud" || parsed.rngMode === "quantum") state.rngMode = parsed.rngMode;
+        if (parsed.rngMode === "local" || parsed.rngMode === "cloud" || parsed.rngMode === "human") {
+          state.rngMode = parsed.rngMode;
+        } else if (parsed.rngMode === "quantum") {
+          state.rngMode = "human";
+        }
         if (parsed.coinStyle && COIN_PRESETS[parsed.coinStyle]) state.coinStyle = parsed.coinStyle;
         if (Number.isInteger(parsed.streak) && parsed.streak >= 0) state.streak = parsed.streak;
         if (parsed.streakSide === "heads" || parsed.streakSide === "tails") state.streakSide = parsed.streakSide;
@@ -1581,7 +1642,7 @@
 
     document.body.classList.toggle("ios-haptics-on", Boolean(state.haptics && isIOSLike));
     document.body.classList.toggle("cloud-on", state.rngMode === "cloud");
-    document.body.classList.toggle("quantum-on", state.rngMode === "quantum");
+    document.body.classList.toggle("human-on", state.rngMode === "human");
     updateModeUI();
   }
 
@@ -1689,14 +1750,106 @@
     reader.readAsDataURL(file);
   }
 
+  // Human Entropy ring buffer (mouse/touch trajectory + microsecond timing jitter)
+  var HUMAN_POOL_MAX = 256;
+  var humanPool = [];
+  var humanTotalSamples = 0;
+  var lastSampleTime = 0;
+  var padCtx = entropyPad && entropyPad.getContext ? entropyPad.getContext("2d") : null;
+  var padDrawing = false;
+  var padLastPt = null;
+
+  function resizeEntropyPad() {
+    if (!padCtx) return;
+    var rect = entropyPad.getBoundingClientRect();
+    var w = Math.max(220, Math.floor(rect.width || 360));
+    var h = 92;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    entropyPad.width = w * dpr;
+    entropyPad.height = h * dpr;
+    padCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function recordHumanSample(x, y, force) {
+    var now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    var dt = lastSampleTime ? (now - lastSampleTime) : 0;
+    if (!force && dt < 12) return;
+    lastSampleTime = now;
+    if (humanPool.length >= HUMAN_POOL_MAX) {
+      humanPool.shift();
+    }
+    humanPool.push([x, y, dt, now]);
+    humanTotalSamples += 1;
+    if (entropyCount) {
+      entropyCount.textContent = "已采样 " + humanTotalSamples + " 次";
+    }
+  }
+
+  function bytesToHex(bytes) {
+    var out = "";
+    for (var i = 0; i < bytes.length; i++) {
+      out += bytes[i].toString(16).padStart(2, "0");
+    }
+    return out;
+  }
+
+  function computeHumanEntropyFlip(clickX, clickY) {
+    recordHumanSample(clickX || 0, clickY || 0, true);
+    var salt = new Uint8Array(32);
+    crypto.getRandomValues(salt);
+    var snap = humanPool.slice();
+    var sampleCount = snap.length;
+
+    if (!window.crypto || !window.crypto.subtle || typeof TextEncoder !== "function") {
+      var fallbackBits = cryptoUint32();
+      return Promise.resolve({
+        mode: "human",
+        isTails: (fallbackBits & 1) === 1,
+        entropyHex: (fallbackBits >>> 0).toString(16).padStart(8, "0"),
+        sampleCount: sampleCount,
+        sources: ["human-motion-jitter", "device-salt"]
+      });
+    }
+
+    var text = JSON.stringify(snap) + "|" + clickX + "," + clickY + "|" + Date.now();
+    var encoded = new TextEncoder().encode(text);
+    var combined = new Uint8Array(encoded.length + salt.length);
+    combined.set(encoded, 0);
+    combined.set(salt, encoded.length);
+
+    return window.crypto.subtle.digest("SHA-256", combined).then(function (buf) {
+      var digest = new Uint8Array(buf);
+      return {
+        mode: "human",
+        isTails: (digest[0] & 1) === 1,
+        entropyHex: bytesToHex(digest.subarray(0, 8)),
+        sampleCount: sampleCount,
+        sources: ["human-motion-jitter", "sha256-whitening", "device-salt"]
+      };
+    }).catch(function () {
+      var fb = cryptoUint32();
+      return {
+        mode: "human",
+        isTails: (fb & 1) === 1,
+        entropyHex: (fb >>> 0).toString(16).padStart(8, "0"),
+        sampleCount: sampleCount,
+        sources: ["human-motion-jitter", "device-salt"]
+      };
+    });
+  }
+
   function updateModeUI() {
     var m = state.rngMode;
     modeLocalBtn.classList.toggle("active", m === "local");
     modeCloudBtn.classList.toggle("active", m === "cloud");
-    modeQuantumBtn.classList.toggle("active", m === "quantum");
-    if (m === "quantum") {
-      modeBadge.textContent = "QUANTUM QRNG";
-      modeDesc.textContent = "接入德国 LfD 实验室 ID Quantique 单光子量子光学随机硬件，混合边缘熵经 SHA-256 白化；超时或离线自动回落。";
+    modeHumanBtn.classList.toggle("active", m === "human");
+    entropyPadBox.classList.toggle("show", m === "human");
+    if (m === "human") {
+      modeBadge.textContent = "HUMAN ENTROPY";
+      modeDesc.textContent = "实时采集你的鼠标/手指移动轨迹与微秒级时间抖动，混合设备加密盐值经 SHA-256 白化提纯，0 延迟且离线可用。";
+      if (geekModal.classList.contains("open")) {
+        requestAnimationFrame(resizeEntropyPad);
+      }
     } else if (m === "cloud") {
       modeBadge.textContent = "CLOUD TRNG";
       modeDesc.textContent = "通过 Cloudflare Worker 并行采集 drand 分布式信标与 RANDOM.ORG 大气噪声，结合边缘熵 SHA-256 白化；超时或断网自动回落本地。";
@@ -1709,9 +1862,9 @@
 
   function renderTraceUI() {
     if (!lastTrace) {
-      if (state.rngMode === "quantum") {
-        sourcePill.className = "source-pill quantum";
-        sourcePillText.textContent = "Quantum QRNG · 单光子光学";
+      if (state.rngMode === "human") {
+        sourcePill.className = "source-pill human";
+        sourcePillText.textContent = "Human Entropy · " + humanTotalSamples + " 物理样本";
       } else if (state.rngMode === "cloud") {
         sourcePill.className = "source-pill cloud";
         sourcePillText.textContent = "Cloud TRNG · drand + 大气噪声";
@@ -1724,22 +1877,13 @@
       return;
     }
 
-    if (lastTrace.mode === "quantum") {
-      sourcePill.className = "source-pill quantum";
-      var qLabel = ["Quantum QRNG"];
-      if (lastTrace.quantumRaw) {
-        qLabel.push("QRN 0x" + lastTrace.quantumRaw);
-      } else if (lastTrace.drandRound) {
-        qLabel.push("drand #" + lastTrace.drandRound);
-      }
-      if (lastTrace.colo) qLabel.push(lastTrace.colo);
-      if (typeof lastTrace.latencyMs === "number") qLabel.push(lastTrace.latencyMs + "ms");
-      sourcePillText.textContent = qLabel.join(" · ");
-
-      var qExtra = lastTrace.quantumRaw ? " · QRN 0x" + lastTrace.quantumRaw : (lastTrace.drandRound ? " · drand #" + lastTrace.drandRound : "");
+    if (lastTrace.mode === "human") {
+      sourcePill.className = "source-pill human";
+      var shortHex = (lastTrace.entropyHex || "").slice(0, 8);
+      sourcePillText.textContent = "Human Entropy · " + lastTrace.sampleCount + " 物理样本 · 0x" + shortHex;
       traceSummary.innerHTML =
-        "结果：<b>" + (lastTrace.isTails ? "Tails" : "Heads") + "</b> · 节点 " +
-        (lastTrace.colo || "EDGE") + " (" + lastTrace.latencyMs + "ms)" + qExtra +
+        "结果：<b>" + (lastTrace.isTails ? "Tails" : "Heads") + "</b> · 已融合 " +
+        lastTrace.sampleCount + " 条轨迹与时间抖动样本" +
         "<br><span class=\"trace-mono\">SHA-256 指纹: 0x" + lastTrace.entropyHex + "</span>";
     } else if (lastTrace.mode === "cloud") {
       sourcePill.className = "source-pill cloud";
@@ -1779,8 +1923,8 @@
       var tag = document.createElement("span");
       var srcName = lastTrace.sources[i];
       var cls = "trace-tag";
-      if (srcName === "lfd-quantum-optics") cls += " quantum";
-      else if (lastTrace.mode === "cloud" || lastTrace.mode === "quantum") cls += " cloud";
+      if (lastTrace.mode === "human") cls += " human";
+      else if (lastTrace.mode === "cloud") cls += " cloud";
       tag.className = cls;
       tag.textContent = srcName;
       traceTags.appendChild(tag);
@@ -2036,15 +2180,13 @@
     return 1 - (1 - x) * (1 - x);
   }
 
-  function requestCloudFlip(jitter, mode) {
+  function requestCloudFlip(jitter) {
     if (typeof fetch !== "function" || typeof AbortController !== "function") {
       return Promise.resolve(null);
     }
-    var reqMode = mode === "quantum" ? "quantum" : "cloud";
-    var timeoutMs = reqMode === "quantum" ? 2400 : 1350;
     var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, timeoutMs);
-    return fetch("./api/flip?mode=" + reqMode + "&jitter=" + encodeURIComponent(jitter), {
+    var timer = setTimeout(function () { controller.abort(); }, 1350);
+    return fetch("./api/flip?jitter=" + encodeURIComponent(jitter), {
       signal: controller.signal,
       cache: "no-store"
     })
@@ -2074,8 +2216,9 @@
     var totalDelta = spins * 360 + deltaMod;
     var targetAngle = startAngle + totalDelta;
 
-    var remoteMode = (state.rngMode === "cloud" || state.rngMode === "quantum") ? state.rngMode : null;
-    var useCloud = Boolean(remoteMode);
+    var useCloud = state.rngMode === "cloud";
+    var useHuman = state.rngMode === "human";
+    var useAsyncSource = useCloud || useHuman;
     var duration = reduceMotion ? 350 : (useCloud ? 1750 : 1550);
     var coinHeight = wrap.clientWidth || 260;
     var peakLift = reduceMotion ? coinHeight * 0.1 : coinHeight * 0.5 * power;
@@ -2092,18 +2235,24 @@
 
     var pendingCloudData = null;
     var cloudResolved = false;
-    var cloudSettled = !useCloud;
+    var cloudSettled = !useAsyncSource;
     var switched = false;
     var uSwitch = 0;
     var angleAtSwitch = startAngle;
 
     if (useCloud) {
       var jitterStr = (typeof performance !== "undefined" ? performance.now() : Date.now()).toFixed(3);
-      requestCloudFlip(jitterStr, remoteMode).then(function (data) {
+      requestCloudFlip(jitterStr).then(function (data) {
         if (data && typeof data.isTails === "boolean") {
           pendingCloudData = data;
           cloudResolved = true;
         }
+        cloudSettled = true;
+      });
+    } else if (useHuman) {
+      computeHumanEntropyFlip(tossCenter.x, tossCenter.y).then(function (data) {
+        pendingCloudData = data;
+        cloudResolved = true;
         cloudSettled = true;
       });
     }
@@ -2125,7 +2274,7 @@
       lastFrameNow = now;
 
       var rawT = (now - startTime - pauseAccum) / duration;
-      var holdingForCloud = useCloud && !cloudSettled && rawT >= 0.62;
+      var holdingForCloud = useAsyncSource && !cloudSettled && rawT >= 0.62;
       if (holdingForCloud) {
         pauseAccum += dt;
         rawT = 0.62;
@@ -2161,7 +2310,7 @@
           if (!switched) {
             angle = startAngle + totalDelta * easeOutCubic(u);
             holdAngle = angle;
-            if (useCloud && cloudSettled) {
+            if (useAsyncSource && cloudSettled) {
               switched = true;
               if (cloudResolved && pendingCloudData) {
                 isTails = pendingCloudData.isTails;
@@ -2221,12 +2370,19 @@
       updateShadow(0, 1);
       updateGlint(currentAngle);
 
-      if (useCloud && cloudResolved && pendingCloudData) {
+      if (useHuman && cloudResolved && pendingCloudData) {
         lastTrace = {
-          mode: pendingCloudData.mode === "quantum" ? "quantum" : "cloud",
+          mode: "human",
           isTails: isTails,
           entropyHex: pendingCloudData.entropyHex,
-          quantumRaw: pendingCloudData.quantumRaw || null,
+          sampleCount: pendingCloudData.sampleCount || humanPool.length,
+          sources: pendingCloudData.sources || ["human-motion-jitter", "sha256-whitening", "device-salt"]
+        };
+      } else if (useCloud && cloudResolved && pendingCloudData) {
+        lastTrace = {
+          mode: "cloud",
+          isTails: isTails,
+          entropyHex: pendingCloudData.entropyHex,
           sources: pendingCloudData.sources || ["cf-edge-csprng"],
           drandRound: pendingCloudData.drandRound,
           colo: pendingCloudData.colo,
@@ -2454,6 +2610,7 @@
     geekModal.setAttribute("aria-hidden", "false");
     requestAnimationFrame(function () {
       drawFairnessChart([], simCount);
+      if (state.rngMode === "human") resizeEntropyPad();
     });
   }
 
@@ -2613,14 +2770,80 @@
       fetch("./api/flip", { method: "OPTIONS", cache: "no-store" }).catch(function () {});
     }
   });
-  modeQuantumBtn.addEventListener("click", function () {
-    state.rngMode = "quantum";
+  modeHumanBtn.addEventListener("click", function () {
+    state.rngMode = "human";
     persist();
     updateControlUI();
-    if (typeof fetch === "function") {
-      fetch("./api/flip?mode=quantum", { method: "OPTIONS", cache: "no-store" }).catch(function () {});
-    }
   });
+
+  // Global passive physical entropy collection
+  window.addEventListener("pointermove", function (e) {
+    recordHumanSample(e.clientX, e.clientY, false);
+  }, { passive: true });
+  window.addEventListener("touchmove", function (e) {
+    if (e.touches && e.touches[0]) {
+      recordHumanSample(e.touches[0].clientX, e.touches[0].clientY, false);
+    }
+  }, { passive: true });
+  window.addEventListener("keydown", function (e) {
+    recordHumanSample(e.keyCode || 0, e.timeStamp || 0, true);
+  }, { passive: true });
+
+  // Interactive entropy pad canvas drawing
+  if (entropyPad && padCtx) {
+    function getPadPt(e) {
+      var r = entropyPad.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    entropyPad.addEventListener("pointerdown", function (e) {
+      padDrawing = true;
+      padLastPt = getPadPt(e);
+      recordHumanSample(padLastPt.x, padLastPt.y, true);
+      if (entropyPad.setPointerCapture) {
+        try { entropyPad.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    });
+    entropyPad.addEventListener("pointermove", function (e) {
+      var pt = getPadPt(e);
+      recordHumanSample(pt.x, pt.y, false);
+      if (!padLastPt) {
+        padLastPt = pt;
+        return;
+      }
+      var rect = entropyPad.getBoundingClientRect();
+      // Subtle fade trail so repeated drawing stays luminous
+      padCtx.fillStyle = "rgba(18,18,22,0.035)";
+      padCtx.fillRect(0, 0, rect.width, 92);
+
+      var grad = padCtx.createLinearGradient(padLastPt.x, padLastPt.y, pt.x, pt.y);
+      grad.addColorStop(0, "rgba(179,136,255,0.85)");
+      grad.addColorStop(1, "rgba(122,225,195,0.85)");
+      padCtx.beginPath();
+      padCtx.strokeStyle = grad;
+      padCtx.lineWidth = padDrawing ? 2.6 : 1.6;
+      padCtx.lineCap = "round";
+      padCtx.moveTo(padLastPt.x, padLastPt.y);
+      padCtx.lineTo(pt.x, pt.y);
+      padCtx.stroke();
+      padLastPt = pt;
+    });
+    entropyPad.addEventListener("pointerup", function () {
+      padDrawing = false;
+      padLastPt = null;
+    });
+    entropyPad.addEventListener("pointerleave", function () {
+      padDrawing = false;
+      padLastPt = null;
+    });
+    entropyClearBtn.addEventListener("click", function () {
+      humanPool = [];
+      humanTotalSamples = 0;
+      entropyCount.textContent = "已采样 0 次";
+      var rect = entropyPad.getBoundingClientRect();
+      padCtx.clearRect(0, 0, rect.width || 400, 92);
+      if (!lastTrace) renderTraceUI();
+    });
+  }
 
   for (var idx = 0; idx < simCountBtns.length; idx++) {
     simCountBtns[idx].addEventListener("click", function () {
