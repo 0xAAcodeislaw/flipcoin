@@ -1,0 +1,783 @@
+/* === 主页底部三入口 Dock === */
+.oracle-dock{
+  width:100%;
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+  margin-top:2px;
+}
+.oracle-entry{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:9px 10px;
+  border-radius:14px;
+  border:1px solid rgba(255,255,255,0.08);
+  background:linear-gradient(180deg,rgba(36,36,42,0.72),rgba(22,22,26,0.82));
+  color:#d9d9e0;
+  font-size:13px;
+  font-weight:600;
+  cursor:pointer;
+  transition:border-color .2s ease,background .2s ease,color .2s ease,transform .14s ease,box-shadow .2s ease;
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+}
+.oracle-entry svg{
+  width:16px;
+  height:16px;
+  flex-shrink:0;
+  opacity:0.9;
+}
+.oracle-entry:active{transform:scale(0.96)}
+.oracle-entry[data-oracle="liuyao"]:hover{
+  color:#f5d08a;
+  border-color:rgba(218,176,104,0.45);
+  box-shadow:0 4px 18px rgba(218,176,104,0.16);
+}
+.oracle-entry[data-oracle="meihua"]:hover{
+  color:#9ef2d8;
+  border-color:rgba(122,225,195,0.42);
+  box-shadow:0 4px 18px rgba(122,225,195,0.14);
+}
+.oracle-entry[data-oracle="shengbei"]:hover{
+  color:#ff9e8e;
+  border-color:rgba(224,96,76,0.45);
+  box-shadow:0 4px 18px rgba(224,96,76,0.18);
+}
+
+/* === 全屏沉浸占卜层 === */
+.oracle-overlay{
+  position:fixed;
+  inset:0;
+  z-index:70;
+  display:none;
+  flex-direction:column;
+  background-color:#0d0d10;
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -10%,rgba(214,174,102,0.12),transparent 62%),
+    radial-gradient(ellipse 60% 35% at 50% 105%,rgba(91,142,223,0.06),transparent 65%);
+  color:var(--text,#f2f2f7);
+  overflow:hidden;
+}
+.oracle-overlay.open{display:flex}
+
+.oracle-nav{
+  flex-shrink:0;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 10px;
+  border-bottom:1px solid rgba(255,255,255,0.07);
+  background:rgba(13,13,16,0.88);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+}
+.oracle-back{
+  border:1px solid rgba(255,255,255,0.09);
+  background:rgba(255,255,255,0.05);
+  color:#d9d9e2;
+  font-size:13px;
+  font-weight:600;
+  padding:7px 12px;
+  border-radius:999px;
+  cursor:pointer;
+  white-space:nowrap;
+  transition:background .16s ease,color .16s ease;
+}
+.oracle-back:hover{background:rgba(255,255,255,0.12);color:#fff}
+
+.oracle-tabs{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  padding:3px;
+  border-radius:999px;
+  background:#16161b;
+  border:1px solid rgba(255,255,255,0.07);
+}
+.oracle-tab{
+  border:0;
+  background:transparent;
+  color:#8f8f9b;
+  font-size:12px;
+  font-weight:600;
+  padding:6px 12px;
+  border-radius:999px;
+  cursor:pointer;
+  white-space:nowrap;
+  transition:background .18s ease,color .18s ease;
+}
+.oracle-tab.active{
+  background:#2a2a33;
+  color:#f5d08a;
+}
+.oracle-tab.active[data-tab="meihua"]{color:#8ef0d3}
+.oracle-tab.active[data-tab="shengbei"]{color:#ff9b8a}
+
+.oracle-nav-spacer{
+  width:56px;
+  flex-shrink:0;
+}
+
+.oracle-scroll{
+  flex:1;
+  overflow-y:auto;
+  overflow-x:hidden;
+  padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 28px);
+  scrollbar-width:thin;
+  scrollbar-color:rgba(255,255,255,0.18) transparent;
+}
+.oracle-scroll::-webkit-scrollbar{width:6px}
+.oracle-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.18);border-radius:999px}
+
+.oracle-container{
+  width:100%;
+  max-width:560px;
+  margin:0 auto;
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+
+.oracle-hero{
+  text-align:center;
+  padding:2px 0;
+}
+.oracle-title{
+  margin:0;
+  font-size:24px;
+  font-weight:800;
+  letter-spacing:0.6px;
+  background:linear-gradient(180deg,#fce6b0,#cfa254);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+}
+.oracle-title.meihua{
+  background:linear-gradient(180deg,#b4fae3,#58cbb0);
+  -webkit-background-clip:text;
+  background-clip:text;
+}
+.oracle-title.shengbei{
+  background:linear-gradient(180deg,#ffb7a8,#d94f3a);
+  -webkit-background-clip:text;
+  background-clip:text;
+}
+.oracle-sub{
+  margin:4px 0 0;
+  font-size:12px;
+  color:#8f8f9b;
+}
+
+/* === 通用卡片与输入控件 === */
+.o-card{
+  background:linear-gradient(180deg,rgba(32,32,38,0.88),rgba(21,21,26,0.94));
+  border:1px solid rgba(255,255,255,0.08);
+  border-radius:20px;
+  padding:15px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 16px 36px rgba(0,0,0,0.42);
+}
+.o-input{
+  width:100%;
+  border:1px solid rgba(255,255,255,0.1);
+  background:#111115;
+  color:#f2f2f7;
+  font-size:14px;
+  padding:10px 13px;
+  border-radius:12px;
+  outline:none;
+  transition:border-color .18s ease,box-shadow .18s ease;
+  user-select:text;
+}
+.o-input::placeholder{color:#676774}
+.o-input:focus{
+  border-color:rgba(218,176,104,0.55);
+  box-shadow:0 0 0 3px rgba(218,176,104,0.12);
+}
+.o-btn-row{
+  display:flex;
+  gap:8px;
+  margin-top:10px;
+  flex-wrap:wrap;
+}
+.o-btn{
+  flex:1;
+  min-width:100px;
+  border:0;
+  border-radius:12px;
+  padding:11px 14px;
+  font-size:14px;
+  font-weight:700;
+  cursor:pointer;
+  transition:transform .12s ease,filter .18s ease,opacity .18s ease;
+}
+.o-btn:active{transform:scale(0.97)}
+.o-btn:disabled{opacity:0.45;cursor:not-allowed}
+.o-btn-gold{
+  background:linear-gradient(135deg,#e6c173,#be8e38);
+  color:#1c1406;
+  box-shadow:0 6px 20px rgba(214,174,102,0.28);
+}
+.o-btn-jade{
+  background:linear-gradient(135deg,#8af0d3,#49b89c);
+  color:#05221b;
+  box-shadow:0 6px 20px rgba(122,225,195,0.25);
+}
+.o-btn-red{
+  background:linear-gradient(135deg,#e96b57,#b63422);
+  color:#fff6f4;
+  box-shadow:0 6px 20px rgba(217,79,58,0.3);
+}
+.o-btn-ghost{
+  flex:0 0 auto;
+  min-width:auto;
+  background:rgba(255,255,255,0.06);
+  border:1px solid rgba(255,255,255,0.1);
+  color:#d9d9e2;
+  padding:11px 14px;
+}
+.o-btn-ghost:hover{background:rgba(255,255,255,0.12)}
+
+/* === 1. 六爻 3D 三铜钱舞台 === */
+.ly-stage{
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(16px,5vw,32px);
+  padding:28px 10px 20px;
+  perspective:900px;
+  min-height:142px;
+}
+.ly-coin-slot{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+  perspective:800px;
+}
+.ly-coin-wrap{
+  width:78px;
+  height:78px;
+  position:relative;
+  transform-style:preserve-3d;
+  transition:transform .1s ease;
+}
+.ly-coin-wrap.tossing{
+  animation:lyToss var(--dur,720ms) cubic-bezier(.25,.7,.35,1) forwards;
+}
+@keyframes lyToss{
+  0%{transform:translateY(0) scale(1) rotateX(0deg) rotateZ(0deg)}
+  28%{transform:translateY(-64px) scale(1.16) rotateX(420deg) rotateZ(18deg)}
+  58%{transform:translateY(-38px) scale(1.08) rotateX(860deg) rotateZ(-12deg)}
+  82%{transform:translateY(-6px) scale(1.02) rotateX(1040deg) rotateZ(4deg)}
+  100%{transform:translateY(0) scale(1) rotateX(var(--end-rx,0deg)) rotateZ(var(--end-rz,0deg))}
+}
+.ly-face{
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  box-shadow:inset 0 0 0 3px #8a6428,inset 0 0 12px rgba(56,36,8,0.65),0 10px 22px rgba(0,0,0,0.52);
+  background:radial-gradient(circle at 32% 28%,#f2d48e,#c99a48 60%,#8b621f);
+}
+.ly-face.back{
+  transform:rotateX(180deg);
+  background:radial-gradient(circle at 35% 30%,#dfbb73,#b28336 62%,#754f16);
+}
+.ly-hole{
+  width:22px;
+  height:22px;
+  background:#0f0f13;
+  border:2px solid #6e4b16;
+  box-shadow:inset 0 0 6px rgba(0,0,0,0.85);
+}
+.ly-char{
+  position:absolute;
+  font-size:11px;
+  font-weight:800;
+  color:#4f3307;
+  text-shadow:0 1px 0 rgba(255,240,190,0.55);
+  line-height:1;
+}
+.ly-char.t{top:9px}
+.ly-char.b{bottom:9px}
+.ly-char.l{left:9px}
+.ly-char.r{right:9px}
+.ly-cloud{
+  position:absolute;
+  width:10px;
+  height:6px;
+  border-radius:99px;
+  border:2px solid rgba(90,58,12,0.55);
+}
+.ly-cloud.l{left:12px}
+.ly-cloud.r{right:12px}
+.ly-coin-shadow{
+  width:56px;
+  height:10px;
+  border-radius:50%;
+  background:radial-gradient(ellipse,rgba(0,0,0,0.65),transparent 72%);
+  filter:blur(3px);
+}
+.ly-coin-label{
+  font-size:11px;
+  color:#9c9ca8;
+  height:15px;
+}
+
+/* 六爻排盘条 */
+.ly-lines-card{
+  display:flex;
+  flex-direction:column-reverse;
+  gap:8px;
+  padding:14px 16px;
+  border-radius:16px;
+  background:#131317;
+  border:1px solid rgba(255,255,255,0.06);
+}
+.ly-row{
+  display:grid;
+  grid-template-columns:44px 1fr 78px;
+  align-items:center;
+  gap:10px;
+  min-height:22px;
+}
+.ly-pos{
+  font-size:12px;
+  font-weight:600;
+  color:#8f8f9b;
+}
+.ly-bar-wrap{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  height:12px;
+}
+.ly-bar-solid{
+  width:100%;
+  height:11px;
+  border-radius:4px;
+  background:linear-gradient(90deg,#e9c87a,#c4963f);
+  box-shadow:0 0 12px rgba(214,174,102,0.28);
+  animation:barReveal .28s ease;
+}
+.ly-bar-broken{
+  width:100%;
+  display:flex;
+  justify-content:space-between;
+  gap:14%;
+  animation:barReveal .28s ease;
+}
+.ly-bar-broken span{
+  flex:1;
+  height:11px;
+  border-radius:4px;
+  background:linear-gradient(90deg,#7c8da8,#586985);
+}
+.ly-bar-empty{
+  width:100%;
+  height:8px;
+  border-radius:4px;
+  border:1px dashed rgba(255,255,255,0.12);
+}
+.ly-row.moving .ly-bar-solid,
+.ly-row.moving .ly-bar-broken span{
+  background:linear-gradient(90deg,#f0725c,#c23d28);
+  box-shadow:0 0 12px rgba(224,96,76,0.45);
+}
+@keyframes barReveal{
+  0%{opacity:0;transform:scaleX(0.45)}
+  100%{opacity:1;transform:scaleX(1)}
+}
+.ly-meta{
+  text-align:right;
+  font-size:11px;
+  color:#a8a8b5;
+  white-space:nowrap;
+}
+.ly-meta.moving{color:#ff9482;font-weight:700}
+
+/* === 2. 梅花易数 3D 八卦罗盘舞台 === */
+.mh-modes{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:5px;
+  background:#121216;
+  padding:4px;
+  border-radius:11px;
+  border:1px solid rgba(255,255,255,0.06);
+  margin-bottom:10px;
+}
+.mh-mode-btn{
+  border:0;
+  background:transparent;
+  color:#8f8f9b;
+  font-size:12px;
+  font-weight:600;
+  padding:7px 6px;
+  border-radius:8px;
+  cursor:pointer;
+}
+.mh-mode-btn.active{
+  background:#272730;
+  color:#8ef0d3;
+}
+.mh-num-grid{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+  margin-top:8px;
+}
+.mh-field label{
+  display:block;
+  font-size:11px;
+  color:#8f8f9b;
+  margin-bottom:4px;
+}
+.mh-time-info{
+  margin-top:8px;
+  padding:10px 12px;
+  border-radius:11px;
+  background:#121216;
+  border:1px solid rgba(255,255,255,0.06);
+  font-size:13px;
+  color:#d9d9e2;
+  line-height:1.5;
+}
+.mh-stage{
+  position:relative;
+  height:212px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  perspective:900px;
+  overflow:hidden;
+}
+.mh-compass-3d{
+  position:relative;
+  width:186px;
+  height:186px;
+  transform-style:preserve-3d;
+  transform:rotateX(22deg);
+  transition:transform .6s cubic-bezier(.2,.8,.2,1);
+}
+.mh-compass-3d.spinning{
+  transform:rotateX(12deg) scale(1.06);
+}
+.mh-ring-outer{
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  border:2px solid rgba(214,174,102,0.52);
+  background:radial-gradient(circle,rgba(20,24,28,0.85) 55%,rgba(34,30,22,0.94));
+  box-shadow:0 0 28px rgba(122,225,195,0.14),inset 0 0 18px rgba(214,174,102,0.12);
+  animation:mhSpinSlow 42s linear infinite;
+}
+.mh-compass-3d.spinning .mh-ring-outer{
+  animation:mhSpinFast 1.25s cubic-bezier(.2,.8,.2,1) forwards;
+}
+.mh-ring-inner{
+  position:absolute;
+  inset:28px;
+  border-radius:50%;
+  border:1px dashed rgba(122,225,195,0.45);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  animation:mhSpinRev 30s linear infinite;
+}
+.mh-compass-3d.spinning .mh-ring-inner{
+  animation:mhSpinRevFast 1.25s cubic-bezier(.2,.8,.2,1) forwards;
+}
+.mh-trigram-pt{
+  position:absolute;
+  left:50%;
+  top:50%;
+  font-size:16px;
+  color:#e8c780;
+  transform-origin:0 0;
+  text-shadow:0 0 8px rgba(232,199,128,0.45);
+}
+.mh-taiji{
+  width:72px;
+  height:72px;
+  border-radius:50%;
+  border:1.5px solid rgba(255,255,255,0.25);
+  background:linear-gradient(90deg,#f0f0f5 50%,#1b1b22 50%);
+  position:relative;
+  box-shadow:0 0 22px rgba(214,174,102,0.25);
+}
+.mh-taiji::before,.mh-taiji::after{
+  content:"";
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  width:36px;
+  height:36px;
+  border-radius:50%;
+}
+.mh-taiji::before{
+  top:0;
+  background:radial-gradient(circle,#1b1b22 20%,#f0f0f5 21%);
+}
+.mh-taiji::after{
+  bottom:0;
+  background:radial-gradient(circle,#f0f0f5 20%,#1b1b22 21%);
+}
+@keyframes mhSpinSlow{from{transform:rotateZ(0deg)}to{transform:rotateZ(360deg)}}
+@keyframes mhSpinRev{from{transform:rotateZ(360deg)}to{transform:rotateZ(0deg)}}
+@keyframes mhSpinFast{from{transform:rotateZ(0deg)}to{transform:rotateZ(720deg)}}
+@keyframes mhSpinRevFast{from{transform:rotateZ(0deg)}to{transform:rotateZ(-540deg)}}
+
+/* === 3. 投圣杯 3D 双月牙朱红木杯舞台 === */
+.sb-stage{
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(22px,8vw,52px);
+  min-height:178px;
+  padding:32px 10px 22px;
+  perspective:950px;
+  cursor:pointer;
+}
+.sb-cup-slot{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:14px;
+  perspective:750px;
+}
+.sb-cup{
+  position:relative;
+  width:98px;
+  height:112px;
+  transform-style:preserve-3d;
+  transform:rotateX(var(--rx,0deg)) rotateZ(var(--rz,0deg));
+  transition:transform .2s ease;
+}
+.sb-cup.tossing{
+  animation:sbToss var(--dur,1050ms) cubic-bezier(.24,.68,.32,1) forwards;
+}
+@keyframes sbToss{
+  0%{transform:translateY(0) scale(1) rotateX(0deg) rotateY(0deg) rotateZ(0deg)}
+  26%{transform:translateY(-82px) scale(1.14) rotateX(320deg) rotateY(120deg) rotateZ(var(--spin-z,18deg))}
+  56%{transform:translateY(-44px) scale(1.06) rotateX(680deg) rotateY(220deg) rotateZ(calc(var(--spin-z,18deg) * -0.7))}
+  80%{transform:translateY(-8px) scale(1.02) rotateX(940deg) rotateY(330deg) rotateZ(var(--end-rz,0deg))}
+  92%{transform:translateY(-3px) scale(1) rotateX(var(--end-rx,0deg)) rotateY(0deg) rotateZ(var(--end-rz,0deg))}
+  100%{transform:translateY(0) scale(1) rotateX(var(--end-rx,0deg)) rotateY(0deg) rotateZ(var(--end-rz,0deg))}
+}
+.sb-face{
+  position:absolute;
+  inset:0;
+  backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.sb-face svg{
+  width:100%;
+  height:100%;
+  display:block;
+  filter:drop-shadow(0 12px 16px rgba(0,0,0,0.52));
+}
+.sb-face.back{transform:rotateX(180deg)}
+.sb-face-tag{
+  font-size:11px;
+  color:#9a9aa6;
+}
+.sb-lamps{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  margin-top:8px;
+}
+.sb-lamp{
+  width:14px;
+  height:14px;
+  border-radius:50%;
+  border:1.5px solid rgba(255,255,255,0.22);
+  background:rgba(255,255,255,0.06);
+  transition:background .25s ease,box-shadow .25s ease,border-color .25s ease;
+}
+.sb-lamp.lit{
+  background:#f5c55a;
+  border-color:#ffe8a3;
+  box-shadow:0 0 12px rgba(245,197,90,0.75);
+}
+.sb-stats{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+  text-align:center;
+}
+.sb-stat{
+  padding:9px 6px;
+  border-radius:12px;
+  background:#131317;
+  border:1px solid rgba(255,255,255,0.06);
+  font-size:12px;
+  color:#8f8f9b;
+}
+.sb-stat b{
+  display:block;
+  font-size:18px;
+  margin-bottom:2px;
+  color:#f2f2f7;
+  font-variant-numeric:tabular-nums;
+}
+.sb-stat.s b{color:#ff9e8e}
+.sb-stat.x b{color:#f5c55a}
+.sb-stat.y b{color:#8fa6c9}
+
+/* === 通用解卦卡片 === */
+.o-result-card{
+  animation:resRise .38s cubic-bezier(.18,1.3,.35,1);
+}
+@keyframes resRise{
+  0%{opacity:0;transform:translateY(14px)}
+  100%{opacity:1;transform:translateY(0)}
+}
+.o-res-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:10px;
+}
+.o-res-title{
+  font-size:20px;
+  font-weight:800;
+  color:#fce4ad;
+}
+.o-level{
+  font-size:12px;
+  font-weight:700;
+  padding:4px 10px;
+  border-radius:999px;
+}
+.o-level.good{background:rgba(122,225,195,0.16);color:#8ef0d3;border:1px solid rgba(122,225,195,0.35)}
+.o-level.mid{background:rgba(214,174,102,0.16);color:#f3cf80;border:1px solid rgba(214,174,102,0.35)}
+.o-level.bad{background:rgba(224,96,76,0.18);color:#ff9d8d;border:1px solid rgba(224,96,76,0.38)}
+
+.o-hex-trio{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+  margin-bottom:12px;
+}
+.o-hex-box{
+  background:#121216;
+  border:1px solid rgba(255,255,255,0.06);
+  border-radius:12px;
+  padding:10px 6px;
+  text-align:center;
+}
+.o-hex-label{
+  font-size:11px;
+  color:#8f8f9b;
+}
+.o-hex-sym{
+  font-size:32px;
+  line-height:1.15;
+  color:#f0cc7f;
+  margin:2px 0;
+}
+.o-hex-name{
+  font-size:13px;
+  font-weight:700;
+  color:#f2f2f7;
+}
+.o-hex-sub{
+  font-size:10px;
+  color:#858592;
+  margin-top:2px;
+}
+
+.o-quote{
+  margin:0 0 10px;
+  padding:9px 12px;
+  border-left:3px solid #cfa254;
+  border-radius:0 10px 10px 0;
+  background:rgba(214,174,102,0.07);
+  font-size:13px;
+  color:#f2dfb4;
+  line-height:1.5;
+}
+.o-tiyong{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-bottom:10px;
+  padding:9px 10px;
+  border-radius:11px;
+  background:#121216;
+  border:1px solid rgba(122,225,195,0.2);
+  font-size:12px;
+  color:#dce6e3;
+}
+.o-tiyong .badge{
+  padding:2px 8px;
+  border-radius:6px;
+  font-weight:700;
+  background:rgba(122,225,195,0.16);
+  color:#8ef0d3;
+}
+.o-summary{
+  font-size:13px;
+  line-height:1.6;
+  color:#e2e2ea;
+  margin:0 0 10px;
+}
+.o-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+.o-aspect{
+  background:#121216;
+  border:1px solid rgba(255,255,255,0.06);
+  border-radius:11px;
+  padding:9px 10px;
+  font-size:12px;
+  line-height:1.5;
+  color:#cfd0dc;
+}
+.o-aspect b{
+  display:block;
+  font-size:11px;
+  color:#d9b872;
+  margin-bottom:2px;
+}
+.o-question-tag{
+  display:inline-block;
+  margin-bottom:8px;
+  font-size:12px;
+  color:#a9a9b8;
+  background:rgba(255,255,255,0.04);
+  border:1px solid rgba(255,255,255,0.07);
+  padding:4px 10px;
+  border-radius:8px;
+}
+
+@media (max-width:440px){
+  .o-grid{grid-template-columns:1fr}
+  .oracle-tab{padding:6px 9px;font-size:11.5px}
+  .oracle-nav-spacer{display:none}
+  .oracle-entry{font-size:12px;padding:9px 6px}
+}
+@media (prefers-reduced-motion:reduce){
+  .ly-coin-wrap.tossing,.mh-ring-outer,.mh-ring-inner,.sb-cup.tossing{animation:none !important}
+}
