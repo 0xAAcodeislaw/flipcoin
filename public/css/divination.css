@@ -537,42 +537,97 @@
 @keyframes mhSpinRevFast{from{transform:rotateZ(0deg)}to{transform:rotateZ(-540deg)}}
 
 /* === 3. 投圣杯 3D 双月牙朱红木杯舞台 === */
+.sb-legend{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:8px 16px;
+  margin-top:8px;
+  font-size:12px;
+  color:#b6b6c4;
+}
+.sb-legend-item{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+.sb-dot{
+  width:11px;
+  height:11px;
+  border-radius:50%;
+  flex-shrink:0;
+}
+.sb-dot.flat{
+  background:linear-gradient(135deg,#fcf2de,#d4ae7a);
+  border:2px solid #8f1e10;
+  box-shadow:0 0 6px rgba(244,218,172,0.35);
+}
+.sb-dot.convex{
+  background:radial-gradient(circle at 35% 32%,#ff7b5f,#b91d10 68%,#590a04);
+  border:1px solid rgba(255,190,130,0.45);
+  box-shadow:0 0 8px rgba(214,48,30,0.45);
+}
 .sb-stage{
   position:relative;
   display:flex;
   align-items:center;
   justify-content:center;
-  gap:clamp(22px,8vw,52px);
-  min-height:178px;
-  padding:32px 10px 22px;
-  perspective:950px;
+  gap:clamp(16px,4.5vw,44px);
+  min-height:clamp(280px,66vw,352px);
+  padding:40px 8px 18px;
+  perspective:1100px;
   cursor:pointer;
+  border-radius:16px;
+  background:radial-gradient(ellipse 82% 50% at 50% 72%,rgba(214,158,92,0.10) 0%,rgba(255,255,255,0.025) 52%,transparent 78%);
+  user-select:none;
+  -webkit-user-select:none;
+  touch-action:manipulation;
 }
 .sb-cup-slot{
+  position:relative;
   display:flex;
   flex-direction:column;
   align-items:center;
   gap:14px;
-  perspective:750px;
+  perspective:950px;
+  overflow:visible;
+}
+.sb-cup-arena{
+  position:relative;
+  width:clamp(134px,37vw,192px);
+  height:clamp(174px,47vw,244px);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transform-style:preserve-3d;
+}
+.sb-shadow{
+  position:absolute;
+  left:10%;
+  right:10%;
+  bottom:4px;
+  height:34px;
+  border-radius:50%;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,0.72) 0%,rgba(0,0,0,0.32) 52%,transparent 76%);
+  filter:blur(9px);
+  pointer-events:none;
+  will-change:transform,opacity;
+  transform-origin:center center;
 }
 .sb-cup{
   position:relative;
-  width:98px;
-  height:112px;
+  width:100%;
+  height:100%;
   transform-style:preserve-3d;
-  transform:rotateX(var(--rx,0deg)) rotateZ(var(--rz,0deg));
-  transition:transform .2s ease;
+  will-change:transform;
 }
-.sb-cup.tossing{
-  animation:sbToss var(--dur,1050ms) cubic-bezier(.24,.68,.32,1) forwards;
-}
-@keyframes sbToss{
-  0%{transform:translateY(0) scale(1) rotateX(0deg) rotateY(0deg) rotateZ(0deg)}
-  26%{transform:translateY(-82px) scale(1.14) rotateX(320deg) rotateY(120deg) rotateZ(var(--spin-z,18deg))}
-  56%{transform:translateY(-44px) scale(1.06) rotateX(680deg) rotateY(220deg) rotateZ(calc(var(--spin-z,18deg) * -0.7))}
-  80%{transform:translateY(-8px) scale(1.02) rotateX(940deg) rotateY(330deg) rotateZ(var(--end-rz,0deg))}
-  92%{transform:translateY(-3px) scale(1) rotateX(var(--end-rx,0deg)) rotateY(0deg) rotateZ(var(--end-rz,0deg))}
-  100%{transform:translateY(0) scale(1) rotateX(var(--end-rx,0deg)) rotateY(0deg) rotateZ(var(--end-rz,0deg))}
+.sb-edge{
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  backface-visibility:visible;
+  -webkit-backface-visibility:visible;
 }
 .sb-face{
   position:absolute;
@@ -582,17 +637,44 @@
   display:flex;
   align-items:center;
   justify-content:center;
+  pointer-events:none;
 }
-.sb-face svg{
+.sb-face.front{transform:translateZ(9px)}
+.sb-face.back{transform:rotateX(180deg) translateZ(9px)}
+.sb-face svg,.sb-edge svg{
   width:100%;
   height:100%;
   display:block;
-  filter:drop-shadow(0 12px 16px rgba(0,0,0,0.52));
 }
-.sb-face.back{transform:rotateX(180deg)}
 .sb-face-tag{
-  font-size:11px;
-  color:#9a9aa6;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:5px 12px;
+  border-radius:999px;
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:0.3px;
+  white-space:nowrap;
+  background:rgba(255,255,255,0.06);
+  border:1px solid rgba(255,255,255,0.12);
+  color:#9a9aa8;
+  transition:background .2s ease,border-color .2s ease,color .2s ease;
+}
+.sb-face-tag.is-flat{
+  background:rgba(244,218,172,0.16);
+  border:1px solid rgba(244,218,172,0.48);
+  color:#faebd0;
+}
+.sb-face-tag.is-convex{
+  background:rgba(214,48,30,0.22);
+  border:1px solid rgba(242,96,74,0.54);
+  color:#ffa392;
+}
+.sb-face-tag.is-tossing{
+  background:rgba(255,255,255,0.06);
+  border:1px solid rgba(255,255,255,0.12);
+  color:#9a9aa8;
 }
 .sb-lamps{
   display:flex;
@@ -779,5 +861,5 @@
   .oracle-entry{font-size:12px;padding:9px 6px}
 }
 @media (prefers-reduced-motion:reduce){
-  .ly-coin-wrap.tossing,.mh-ring-outer,.mh-ring-inner,.sb-cup.tossing{animation:none !important}
+  .ly-coin-wrap.tossing,.mh-ring-outer,.mh-ring-inner{animation:none !important}
 }
