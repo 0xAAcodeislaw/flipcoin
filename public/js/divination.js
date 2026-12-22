@@ -51,30 +51,139 @@
     }
   }
 
-  // 三枚古铜钱齐落清响
-  function playCopperCoinsToss() {
+  // 在用户点击事件同步栈内预解锁 AudioContext，确保后续 rAF 撞击帧正常发声
+  function primeAudio() {
+    if (bridge.isMuted && bridge.isMuted()) return;
+    if (!bridge.getAudio) return;
+    var pair = bridge.getAudio();
+    if (!pair || !pair.ctx) return;
+    if (pair.ctx.state !== "running" && pair.ctx.resume) {
+      pair.ctx.resume().catch(function () {});
+    }
+  }
+
+  // 合掌摇钱：铜钱互相磕碰的短脆金属声
+  function playCopperShake(pan, pitch, amp) {
+    var p = pitch == null ? 1.0 : pitch;
+    var a = amp == null ? 0.16 : amp;
     playAudio(function (ctx, dest) {
-      var offsets = [0, 0.055, 0.115];
-      var baseFreqs = [1480, 1690, 1560];
-      offsets.forEach(function (off, idx) {
-        var t0 = ctx.currentTime + off;
-        var f = baseFreqs[idx];
-        [f, f * 1.84, f * 2.91].forEach(function (freq, k) {
-          var osc = ctx.createOscillator();
-          var g = ctx.createGain();
-          osc.type = k === 0 ? "triangle" : "sine";
-          osc.frequency.setValueAtTime(freq, t0);
-          osc.frequency.exponentialRampToValueAtTime(freq * 0.985, t0 + 0.19);
-          var amp = [0.22, 0.13, 0.06][k];
-          g.gain.setValueAtTime(0.0001, t0);
-          g.gain.linearRampToValueAtTime(amp, t0 + 0.003);
-          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.19 - k * 0.03);
-          osc.connect(g);
-          g.connect(dest);
-          osc.start(t0);
-          osc.stop(t0 + 0.21);
-        });
+      var t0 = ctx.currentTime;
+      var out = dest;
+      if (ctx.createStereoPanner) {
+        var sp = ctx.createStereoPanner();
+        sp.pan.value = Math.max(-1, Math.min(1, pan || 0));
+        sp.connect(dest);
+        out = sp;
+      }
+
+      [2350, 3740, 5620].forEach(function (base, i) {
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = i === 0 ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(base * p, t0);
+        osc.frequency.exponentialRampToValueAtTime(base * p * 0.992, t0 + 0.048);
+        var gainAmp = a * [0.55, 0.34, 0.22][i];
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(Math.max(0.0002, gainAmp), t0 + 0.0018);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.048 - i * 0.008);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t0);
+        osc.stop(t0 + 0.055);
       });
+
+      var len = Math.floor(ctx.sampleRate * 0.01);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var ch = buf.getChannelData(0);
+      for (var k = 0; k < len; k++) {
+        ch[k] = (Math.random() * 2 - 1) * (1 - k / len);
+      }
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 4800 * Math.min(1.2, Math.max(0.85, p));
+      var ng = ctx.createGain();
+      ng.gain.setValueAtTime(Math.max(0.001, a * 0.42), t0);
+      ng.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.01);
+      src.connect(hp);
+      hp.connect(ng);
+      ng.connect(out);
+      src.start(t0);
+    });
+  }
+
+  // 古铜钱落地撞击/边缘进动微响（非谐波青铜模态泛音 + 微失谐拍频 + 立体声声像）
+  function playCopperHit(energy, baseFreq, pan, isRimTick) {
+    var e = Math.max(0.03, Math.min(1, energy == null ? 0.55 : energy));
+    var f0 = baseFreq == null ? 2440 : baseFreq;
+    var ringDur = isRimTick ? 0.065 : (0.16 + e * 0.18);
+    playAudio(function (ctx, dest) {
+      var t0 = ctx.currentTime;
+      var out = dest;
+      if (ctx.createStereoPanner) {
+        var sp = ctx.createStereoPanner();
+        sp.pan.value = Math.max(-1, Math.min(1, pan || 0));
+        sp.connect(dest);
+        out = sp;
+      }
+
+      var ratios = [1.0, 1.59, 2.14, 2.92, 3.84];
+      var weights = [0.42, 0.28, 0.18, 0.12, 0.07];
+      ratios.forEach(function (ratio, i) {
+        var freq = f0 * ratio;
+        if (freq > ctx.sampleRate * 0.45) return;
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = i === 0 ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(freq, t0);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.994, t0 + ringDur);
+        var modeDur = Math.max(0.035, ringDur * (1 - i * 0.14));
+        var amp = e * weights[i] * (isRimTick ? 0.65 : 0.9);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(Math.max(0.0002, amp), t0 + 0.0018);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + modeDur);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t0);
+        osc.stop(t0 + modeDur + 0.01);
+      });
+
+      // 主峰微失谐拍频，模拟真实古铜铸钱的余韵闪烁
+      if (!isRimTick) {
+        var detuneOsc = ctx.createOscillator();
+        var dg = ctx.createGain();
+        detuneOsc.type = "sine";
+        detuneOsc.frequency.setValueAtTime(f0 * 1.004, t0);
+        dg.gain.setValueAtTime(0.0001, t0);
+        dg.gain.linearRampToValueAtTime(Math.max(0.0002, e * 0.20), t0 + 0.0025);
+        dg.gain.exponentialRampToValueAtTime(0.0001, t0 + ringDur * 0.92);
+        detuneOsc.connect(dg);
+        dg.connect(out);
+        detuneOsc.start(t0);
+        detuneOsc.stop(t0 + ringDur);
+      }
+
+      // 尖锐高频金属瞬态敲击噪点
+      var len = Math.floor(ctx.sampleRate * 0.01);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var ch = buf.getChannelData(0);
+      for (var k = 0; k < len; k++) {
+        ch[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / len, 1.4);
+      }
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 5200;
+      bp.Q.value = 1.8;
+      var ng = ctx.createGain();
+      ng.gain.setValueAtTime(Math.max(0.001, e * (isRimTick ? 0.24 : 0.42)), t0);
+      ng.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.01);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(out);
+      src.start(t0);
     });
   }
 
@@ -341,7 +450,18 @@
 
   // === 状态与外壳 ===
   var activeTab = "liuyao";
-  var lyState = { question: "", rows: [], busy: false, autoTimer: null };
+  var lyState = {
+    question: "",
+    rows: [],
+    busy: false,
+    autoTimer: null,
+    rafId: null,
+    poses: [
+      { x: 0, y: 0, rz: -8, yang: false },
+      { x: 0, y: 0, rz: 0, yang: true },
+      { x: 0, y: 0, rz: 8, yang: false }
+    ]
+  };
   var mhState = { mode: "number", question: "", n1: "", n2: "", n3: "", text: "", result: null, busy: false };
   var sbState = {
     question: "",
@@ -358,6 +478,18 @@
     poseL: { x: 0, y: 0, rz: -14, flat: true },
     poseR: { x: 0, y: 0, rz: 14, flat: false }
   };
+
+  function cancelLiuyaoAnim() {
+    if (lyState.autoTimer) {
+      clearTimeout(lyState.autoTimer);
+      lyState.autoTimer = null;
+    }
+    if (lyState.rafId !== null) {
+      cancelAnimationFrame(lyState.rafId);
+      lyState.rafId = null;
+    }
+    lyState.busy = false;
+  }
 
   function cancelShengbeiAnim() {
     if (sbState.rafId !== null) {
@@ -400,11 +532,7 @@
   }
 
   function closeOracle() {
-    if (lyState.autoTimer) {
-      clearTimeout(lyState.autoTimer);
-      lyState.autoTimer = null;
-      lyState.busy = false;
-    }
+    cancelLiuyaoAnim();
     cancelShengbeiAnim();
     overlay.classList.remove("open");
     overlay.setAttribute("aria-hidden", "true");
@@ -412,11 +540,7 @@
   }
 
   function switchTab(tab) {
-    if (lyState.autoTimer) {
-      clearTimeout(lyState.autoTimer);
-      lyState.autoTimer = null;
-      lyState.busy = false;
-    }
+    cancelLiuyaoAnim();
     cancelShengbeiAnim();
     activeTab = tab;
     var tabs = overlay.querySelectorAll(".oracle-tab");
@@ -445,34 +569,206 @@
   }
 
   // =========================================================================
-  // 模块 1：六爻（三枚古铜钱 3D 摇卦）
+  // 模块 1：六爻（三枚古铜钱 · 真镂空 3D 立体切片 + 物理摇卦 + 金属音效）
   // =========================================================================
+  // 外圆内方真镂空几何路径（evenodd）
+  var LY_COIN_OUTER = "M 100 6 A 94 94 0 1 0 100 194 A 94 94 0 1 0 100 6 Z M 72 72 L 128 72 L 128 128 L 72 128 Z";
+  var LY_COIN_FIELD = "M 100 20 A 80 80 0 1 0 100 180 A 80 80 0 1 0 100 20 Z M 64 64 L 136 64 L 136 136 L 64 136 Z";
+  var LY_SLICES = [
+    { z: -4.2, color: "#5a3d11" },
+    { z: -2.8, color: "#765319" },
+    { z: -1.4, color: "#986f28" },
+    { z: 0.0,  color: "#b6893a" },
+    { z: 1.4,  color: "#9a7129" },
+    { z: 2.8,  color: "#78551a" },
+    { z: 4.2,  color: "#5e4012" }
+  ];
+
+  function copperEdgeSvg(shade) {
+    return (
+      '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">' +
+      '<path d="' + LY_COIN_OUTER + '" fill="' + shade + '" fill-rule="evenodd" stroke="#3c2608" stroke-width="1.4"/>' +
+      '<rect x="72" y="72" width="56" height="56" fill="none" stroke="#332007" stroke-width="2.2"/>' +
+      '</svg>'
+    );
+  }
+
+  function copperFaceSvg(isBack, idx) {
+    var pfx = (isBack ? "lyB" : "lyF") + idx;
+    var rimGrad = pfx + "Rim";
+    var fldGrad = pfx + "Fld";
+    var sheenGrad = pfx + "Sheen";
+
+    if (!isBack) {
+      // 字面（阴 · 2分）：暖黄古铜「乾隆通宝」浮雕双层描影
+      var chars = [
+        { ch: "乾", x: 100, y: 45 },
+        { ch: "隆", x: 100, y: 158 },
+        { ch: "通", x: 158, y: 102 },
+        { ch: "宝", x: 42,  y: 102 }
+      ];
+      var textHtml = "";
+      for (var c = 0; c < chars.length; c++) {
+        var it = chars[c];
+        textHtml +=
+          '<text x="' + (it.x + 1.2) + '" y="' + (it.y + 1.4) + '" text-anchor="middle" dominant-baseline="middle" fill="#3a2305" fill-opacity="0.72" font-size="27" font-weight="800" font-family="PingFang SC,Hiragino Sans GB,STSong,serif">' + it.ch + '</text>' +
+          '<text x="' + it.x + '" y="' + it.y + '" text-anchor="middle" dominant-baseline="middle" fill="#fae29f" stroke="#7c5215" stroke-width="0.6" font-size="27" font-weight="800" font-family="PingFang SC,Hiragino Sans GB,STSong,serif">' + it.ch + '</text>';
+      }
+
+      return (
+        '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<defs>' +
+        '<radialGradient id="' + rimGrad + '" cx="32%" cy="26%" r="76%">' +
+        '<stop offset="0%" stop-color="#f9e3a3"/>' +
+        '<stop offset="46%" stop-color="#ce9f4a"/>' +
+        '<stop offset="86%" stop-color="#8b611d"/>' +
+        '<stop offset="100%" stop-color="#5d3f11"/>' +
+        '</radialGradient>' +
+        '<radialGradient id="' + fldGrad + '" cx="38%" cy="34%" r="70%">' +
+        '<stop offset="0%" stop-color="#caa052"/>' +
+        '<stop offset="58%" stop-color="#8f6724"/>' +
+        '<stop offset="100%" stop-color="#523710"/>' +
+        '</radialGradient>' +
+        '<linearGradient id="' + sheenGrad + '" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0%" stop-color="rgba(255,244,204,0.34)"/>' +
+        '<stop offset="48%" stop-color="rgba(255,244,204,0)"/>' +
+        '<stop offset="100%" stop-color="rgba(48,28,4,0.36)"/>' +
+        '</linearGradient>' +
+        '</defs>' +
+        '<path d="' + LY_COIN_OUTER + '" fill="url(#' + rimGrad + ')" fill-rule="evenodd" stroke="#472d08" stroke-width="2.2"/>' +
+        '<path d="' + LY_COIN_FIELD + '" fill="url(#' + fldGrad + ')" fill-rule="evenodd"/>' +
+        // 同心车纹细环
+        '<circle cx="100" cy="100" r="87" fill="none" stroke="rgba(255,238,186,0.32)" stroke-width="1.2"/>' +
+        '<circle cx="100" cy="100" r="80" fill="none" stroke="rgba(52,32,6,0.68)" stroke-width="2.2"/>' +
+        '<circle cx="100" cy="100" r="76" fill="none" stroke="rgba(255,232,170,0.18)" stroke-width="1"/>' +
+        '<circle cx="100" cy="100" r="56" fill="none" stroke="rgba(255,232,170,0.08)" stroke-width="1"/>' +
+        // 内方郭双层斜角边
+        '<rect x="64" y="64" width="72" height="72" fill="none" stroke="rgba(52,32,6,0.72)" stroke-width="2.2"/>' +
+        '<rect x="68" y="68" width="64" height="64" fill="none" stroke="rgba(250,224,152,0.45)" stroke-width="2.8"/>' +
+        '<rect x="72" y="72" width="56" height="56" fill="none" stroke="#3b2406" stroke-width="2.0"/>' +
+        '<path d="' + LY_COIN_OUTER + '" fill="url(#' + sheenGrad + ')" fill-rule="evenodd"/>' +
+        textHtml +
+        '</svg>'
+      );
+    }
+
+    // 背面（阳 · 3分）：温润青古铜包浆色调 + 满文「宝泉」立体纹饰 + 上下祥云星点
+    var manchuLeft =
+      '<path d="M 41 66 C 46 69, 36 74, 43 79 C 48 83, 35 89, 42 96 C 47 101, 36 108, 43 114 C 48 119, 37 125, 42 132" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+    var manchuRight =
+      '<path d="M 159 66 C 154 69, 164 74, 157 79 C 152 83, 165 89, 158 96 C 153 101, 164 108, 157 114 C 152 119, 163 125, 158 132" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+
+    return (
+      '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs>' +
+      '<radialGradient id="' + rimGrad + '" cx="34%" cy="28%" r="76%">' +
+      '<stop offset="0%" stop-color="#d8be84"/>' +
+      '<stop offset="48%" stop-color="#a17b39"/>' +
+      '<stop offset="86%" stop-color="#694c1d"/>' +
+      '<stop offset="100%" stop-color="#422f11"/>' +
+      '</radialGradient>' +
+      '<radialGradient id="' + fldGrad + '" cx="40%" cy="34%" r="70%">' +
+      '<stop offset="0%" stop-color="#8b7444"/>' +
+      '<stop offset="56%" stop-color="#5d4c26"/>' +
+      '<stop offset="100%" stop-color="#372b13"/>' +
+      '</radialGradient>' +
+      '<linearGradient id="' + sheenGrad + '" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0%" stop-color="rgba(235,214,162,0.28)"/>' +
+      '<stop offset="50%" stop-color="rgba(235,214,162,0)"/>' +
+      '<stop offset="100%" stop-color="rgba(30,22,8,0.38)"/>' +
+      '</linearGradient>' +
+      '</defs>' +
+      '<path d="' + LY_COIN_OUTER + '" fill="url(#' + rimGrad + ')" fill-rule="evenodd" stroke="#33230a" stroke-width="2.2"/>' +
+      '<path d="' + LY_COIN_FIELD + '" fill="url(#' + fldGrad + ')" fill-rule="evenodd"/>' +
+      // 青铜微绿包浆暗光
+      '<circle cx="100" cy="100" r="87" fill="none" stroke="rgba(220,204,158,0.28)" stroke-width="1.2"/>' +
+      '<circle cx="100" cy="100" r="80" fill="none" stroke="rgba(36,26,9,0.72)" stroke-width="2.2"/>' +
+      '<circle cx="100" cy="100" r="76" fill="none" stroke="rgba(130,162,126,0.24)" stroke-width="1.6"/>' +
+      // 内方郭浮雕边
+      '<rect x="64" y="64" width="72" height="72" fill="none" stroke="rgba(34,24,8,0.76)" stroke-width="2.2"/>' +
+      '<rect x="68" y="68" width="64" height="64" fill="none" stroke="rgba(218,194,132,0.38)" stroke-width="2.8"/>' +
+      '<rect x="72" y="72" width="56" height="56" fill="none" stroke="#2c1e08" stroke-width="2.0"/>' +
+      // 上下祥云与星点纹
+      '<path d="M 80 42 C 84 34, 93 34, 100 39 C 107 34, 116 34, 120 42" fill="none" stroke="rgba(32,22,7,0.68)" stroke-width="5.2" stroke-linecap="round"/>' +
+      '<path d="M 80 41 C 84 33, 93 33, 100 38 C 107 33, 116 33, 120 41" fill="none" stroke="#e4c880" stroke-width="3" stroke-linecap="round"/>' +
+      '<circle cx="100" cy="48" r="2.8" fill="#e4c880" stroke="#473210" stroke-width="0.9"/>' +
+      '<path d="M 80 158 C 84 166, 93 166, 100 161 C 107 166, 116 166, 120 158" fill="none" stroke="rgba(32,22,7,0.68)" stroke-width="5.2" stroke-linecap="round"/>' +
+      '<path d="M 80 157 C 84 165, 93 165, 100 160 C 107 165, 116 165, 120 157" fill="none" stroke="#e4c880" stroke-width="3" stroke-linecap="round"/>' +
+      '<circle cx="100" cy="152" r="2.8" fill="#e4c880" stroke="#473210" stroke-width="0.9"/>' +
+      // 左右对称满文「宝泉」立体浮雕笔触
+      manchuLeft + ' stroke="rgba(30,20,6,0.72)" stroke-width="6.8" transform="translate(1.2,1.2)"/>' +
+      manchuLeft + ' stroke="#e8cd87" stroke-width="4.6"/>' +
+      '<path d="M 32 82 L 49 82 M 34 106 L 50 106 M 33 122 L 47 122" stroke="#e8cd87" stroke-width="3.2" stroke-linecap="round"/>' +
+      manchuRight + ' stroke="rgba(30,20,6,0.72)" stroke-width="6.8" transform="translate(1.2,1.2)"/>' +
+      manchuRight + ' stroke="#e8cd87" stroke-width="4.6"/>' +
+      '<path d="M 151 82 L 168 82 M 150 106 L 166 106 M 153 122 L 167 122" stroke="#e8cd87" stroke-width="3.2" stroke-linecap="round"/>' +
+      '<path d="' + LY_COIN_OUTER + '" fill="url(#' + sheenGrad + ')" fill-rule="evenodd"/>' +
+      '</svg>'
+    );
+  }
+
+  function buildCopperCoin3dHtml(idx) {
+    var html = '<div class="ly-face back">' + copperFaceSvg(true, idx) + '</div>';
+    for (var i = 0; i < LY_SLICES.length; i++) {
+      var s = LY_SLICES[i];
+      html += '<div class="ly-edge" style="transform:translateZ(' + s.z + 'px)">' + copperEdgeSvg(s.color) + '</div>';
+    }
+    html += '<div class="ly-face front">' + copperFaceSvg(false, idx) + '</div>';
+    return html;
+  }
+
   function coinHtml(idx) {
+    var pose = lyState.poses[idx];
+    var cls = pose.yang ? "is-yang" : "is-yin";
+    var txt = pose.yang ? "背 · 阳(3)" : "字 · 阴(2)";
     return (
       '<div class="ly-coin-slot">' +
-      '  <div class="ly-coin-wrap" id="lyCoin' + idx + '">' +
-      '    <div class="ly-face front">' +
-      '      <span class="ly-char t">乾</span><span class="ly-char b">隆</span>' +
-      '      <span class="ly-char l">宝</span><span class="ly-char r">通</span>' +
-      '      <div class="ly-hole"></div>' +
-      '    </div>' +
-      '    <div class="ly-face back">' +
-      '      <span class="ly-cloud l"></span><span class="ly-cloud r"></span>' +
-      '      <div class="ly-hole"></div>' +
-      '    </div>' +
+      '  <div class="ly-coin-arena">' +
+      '    <div class="ly-coin-shadow" id="lyShadow' + idx + '"></div>' +
+      '    <div class="ly-coin-wrap" id="lyCoin' + idx + '">' + buildCopperCoin3dHtml(idx) + '</div>' +
       '  </div>' +
-      '  <div class="ly-coin-shadow"></div>' +
-      '  <div class="ly-coin-label" id="lyCoinLbl' + idx + '">铜钱 ' + (idx + 1) + '</div>' +
+      '  <div class="ly-coin-label ' + cls + '" id="lyCoinLbl' + idx + '">' + txt + '</div>' +
       '</div>'
     );
   }
 
-  function renderLiuyao() {
-    var body = document.getElementById("oracleBody");
-    var nextPos = lyState.rows.length + 1;
-    var done = lyState.rows.length >= 6;
-    var labels = ["初爻", "二爻", "三爻", "四爻", "五爻", "上爻"];
+  function setLyLabelState(el, state) {
+    if (!el) return;
+    el.classList.remove("is-yang", "is-yin", "is-tossing");
+    if (state === "tossing") {
+      el.classList.add("is-tossing");
+      el.textContent = "摇卦中…";
+    } else if (state === "yang") {
+      el.classList.add("is-yang");
+      el.textContent = "背 · 阳(3)";
+    } else {
+      el.classList.add("is-yin");
+      el.textContent = "字 · 阴(2)";
+    }
+  }
 
+  function applyLyCoinTransform(coinEl, shadowEl, x, y, z, rx, ry, rz) {
+    if (coinEl) {
+      var scale = 1 + Math.max(0, z) * 0.0017;
+      coinEl.style.transform =
+        "translate3d(" + x.toFixed(1) + "px," + (y - z).toFixed(1) + "px,0px) " +
+        "scale(" + scale.toFixed(4) + ") " +
+        "rotateZ(" + rz.toFixed(1) + "deg) " +
+        "rotateX(" + rx.toFixed(1) + "deg) " +
+        "rotateY(" + ry.toFixed(1) + "deg)";
+    }
+    if (shadowEl) {
+      var shScale = Math.max(0.42, 1 - z / 250);
+      var shOp = Math.max(0.14, 0.88 - z / 210);
+      shadowEl.style.transform =
+        "translate3d(" + (x * 0.9).toFixed(1) + "px," + (y * 0.45 + 4).toFixed(1) + "px,0) " +
+        "scale(" + shScale.toFixed(3) + "," + (shScale * 0.82).toFixed(3) + ")";
+      shadowEl.style.opacity = shOp.toFixed(3);
+    }
+  }
+
+  function buildLiuyaoRowsHtml() {
+    var labels = ["初爻", "二爻", "三爻", "四爻", "五爻", "上爻"];
     var rowsHtml = "";
     for (var i = 0; i < 6; i++) {
       var r = lyState.rows[i];
@@ -484,8 +780,44 @@
         rowsHtml += '<div class="ly-row' + (r.moving ? " moving" : "") + '"><div class="ly-pos">' + labels[i] + '</div><div class="ly-bar-wrap">' + bar + '</div><div class="ly-meta' + (r.moving ? " moving" : "") + '">' + data.yaoName(i, r.val) + mark + '</div></div>';
       }
     }
+    return '<div class="ly-lines-card">' + rowsHtml + '</div>';
+  }
 
-    var resultHtml = done ? buildLiuyaoResultHtml() : "";
+  function buildLiuyaoButtonsHtml() {
+    var nextPos = lyState.rows.length + 1;
+    var done = lyState.rows.length >= 6;
+    if (done) {
+      return '<button class="o-btn o-btn-gold" id="lyResetBtn" type="button">重新起卦</button>';
+    }
+    return (
+      '<button class="o-btn o-btn-gold" id="lyShakeBtn" type="button">摇第 ' + nextPos + ' 爻</button>' +
+      '<button class="o-btn o-btn-ghost" id="lyAutoBtn" type="button">一键六连摇</button>' +
+      (lyState.rows.length > 0 ? '<button class="o-btn o-btn-ghost" id="lyResetBtn" type="button">重置</button>' : '')
+    );
+  }
+
+  function bindLiuyaoButtons() {
+    var shakeBtn = document.getElementById("lyShakeBtn");
+    var autoBtn = document.getElementById("lyAutoBtn");
+    var resetBtn = document.getElementById("lyResetBtn");
+
+    if (shakeBtn) shakeBtn.addEventListener("click", function () { shakeOneYao(false); });
+    if (autoBtn) autoBtn.addEventListener("click", function () { shakeOneYao(true); });
+    if (resetBtn) resetBtn.addEventListener("click", function () {
+      cancelLiuyaoAnim();
+      lyState.rows = [];
+      lyState.poses = [
+        { x: 0, y: 0, rz: -8, yang: false },
+        { x: 0, y: 0, rz: 0, yang: true },
+        { x: 0, y: 0, rz: 8, yang: false }
+      ];
+      renderLiuyao();
+    });
+  }
+
+  function renderLiuyao() {
+    var body = document.getElementById("oracleBody");
+    var done = lyState.rows.length >= 6;
 
     body.innerHTML =
       '<div class="oracle-hero">' +
@@ -494,42 +826,256 @@
       '</div>' +
       '<div class="o-card">' +
       '  <input class="o-input" id="lyQuestion" type="text" maxlength="80" placeholder="心中默念所问之事，如：近期事业发展如何？（选填）" value="' + escHtml(lyState.question) + '">' +
-      '  <div class="ly-stage">' + coinHtml(0) + coinHtml(1) + coinHtml(2) + '</div>' +
-      '  <div class="o-btn-row">' +
-      (done
-        ? '<button class="o-btn o-btn-gold" id="lyResetBtn" type="button">重新起卦</button>'
-        : '<button class="o-btn o-btn-gold" id="lyShakeBtn" type="button">摇第 ' + nextPos + ' 爻</button>' +
-          '<button class="o-btn o-btn-ghost" id="lyAutoBtn" type="button">一键六连摇</button>' +
-          (lyState.rows.length > 0 ? '<button class="o-btn o-btn-ghost" id="lyResetBtn" type="button">重置</button>' : '')
-      ) +
-      '  </div>' +
+      '  <div class="ly-stage" id="lyStage" title="点击摇卦">' + coinHtml(0) + coinHtml(1) + coinHtml(2) + '</div>' +
+      '  <div class="o-btn-row" id="lyButtonsMount">' + buildLiuyaoButtonsHtml() + '</div>' +
       '</div>' +
-      '<div class="o-card">' +
-      '  <div class="ly-lines-card">' + rowsHtml + '</div>' +
-      '</div>' +
-      resultHtml;
+      '<div class="o-card" id="lyLinesMount">' + buildLiuyaoRowsHtml() + '</div>' +
+      '<div id="lyResultMount">' + (done ? buildLiuyaoResultHtml() : "") + '</div>';
+
+    // 应用持久化的三钱姿态，避免跳回默认角度
+    for (var i = 0; i < 3; i++) {
+      var p = lyState.poses[i];
+      applyLyCoinTransform(
+        document.getElementById("lyCoin" + i),
+        document.getElementById("lyShadow" + i),
+        p.x, p.y, 0, p.yang ? 180 : 0, 0, p.rz
+      );
+    }
 
     var qEl = document.getElementById("lyQuestion");
     qEl.addEventListener("input", function () { lyState.question = this.value; });
+    var stageEl = document.getElementById("lyStage");
+    if (stageEl) {
+      stageEl.addEventListener("click", function () {
+        if (!lyState.busy && lyState.rows.length < 6) shakeOneYao(false);
+      });
+    }
+    bindLiuyaoButtons();
+  }
 
-    var shakeBtn = document.getElementById("lyShakeBtn");
-    var autoBtn = document.getElementById("lyAutoBtn");
-    var resetBtn = document.getElementById("lyResetBtn");
+  function planLyCoin(idx, startPose, targetYang, maxScatterX, fast, staggerDelay) {
+    var gatherX = idx === 0 ? 34 : (idx === 2 ? -34 : (Math.random() * 8 - 4));
+    var gatherY = -6 + (Math.random() * 4 - 2);
+    var gatherZ = fast ? 18 : 26;
+    var gatherRz = (idx - 1) * -6;
+    var gatherRy = idx === 0 ? 16 : (idx === 2 ? -16 : 0);
 
-    if (shakeBtn) shakeBtn.addEventListener("click", function () { shakeOneYao(false); });
-    if (autoBtn) autoBtn.addEventListener("click", function () { shakeOneYao(true); });
-    if (resetBtn) resetBtn.addEventListener("click", function () {
-      if (lyState.autoTimer) clearTimeout(lyState.autoTimer);
-      lyState.autoTimer = null;
-      lyState.busy = false;
-      lyState.rows = [];
-      renderLiuyao();
-    });
+    var startRx = startPose.yang ? 180 : 0;
+    var endBaseRx = targetYang ? 180 : 0;
+    var turns = fast ? (2 + Math.floor(Math.random() * 2)) : (3 + Math.floor(Math.random() * 3));
+    var endRx = endBaseRx + turns * 360;
+
+    // Y 轴空中翻滚必须以 360° 整数倍收尾，避免正背面与标签错位
+    var ryDir = idx === 0 ? -1 : (idx === 2 ? 1 : (Math.random() < 0.5 ? -1 : 1));
+    var endRy = ryDir * 360;
+
+    var endX = (Math.random() * 2 - 1) * maxScatterX;
+    var endY = (Math.random() * 2 - 1) * 10;
+    var endRz = -36 + Math.random() * 72;
+
+    var d0 = (fast ? (320 + Math.random() * 90) : (460 + Math.random() * 120)) + staggerDelay;
+    var h0 = fast ? (86 + Math.random() * 28) : (112 + Math.random() * 36);
+    var d1 = fast ? (130 + Math.random() * 35) : (195 + Math.random() * 45);
+    var h1 = fast ? (24 + Math.random() * 12) : (34 + Math.random() * 16);
+    var d2 = fast ? (80 + Math.random() * 24) : (120 + Math.random() * 32);
+    var h2 = fast ? (8 + Math.random() * 5) : (12 + Math.random() * 7);
+    var d3 = fast ? (46 + Math.random() * 14) : (70 + Math.random() * 22);
+    var h3 = 4 + Math.random() * 2;
+
+    var bouncers = [
+      { dur: d0, h: h0, energy: 0.72 + Math.random() * 0.18 },
+      { dur: d1, h: h1, energy: 0.38 + Math.random() * 0.08 },
+      { dur: d2, h: h2, energy: 0.18 + Math.random() * 0.05 },
+      { dur: d3, h: h3, energy: 0.09 + Math.random() * 0.03 }
+    ];
+
+    var t = 0;
+    for (var i = 0; i < bouncers.length; i++) {
+      bouncers[i].t0 = t;
+      t += bouncers[i].dur;
+      bouncers[i].t1 = t;
+      bouncers[i].fired = false;
+    }
+
+    var gatherDur = fast ? 115 : 260;
+    var bounceTotal = t;
+    var wobbleDur = fast ? 110 : 260;
+    var baseFreqs = [2320, 2580, 2440];
+    var pans = [-0.45, 0, 0.45];
+
+    return {
+      idx: idx,
+      gatherDur: gatherDur,
+      startPose: startPose,
+      startRx: startRx,
+      targetYang: targetYang,
+      gatherX: gatherX,
+      gatherY: gatherY,
+      gatherZ: gatherZ,
+      gatherRz: gatherRz,
+      gatherRy: gatherRy,
+      endX: endX,
+      endY: endY,
+      endRx: endRx,
+      endBaseRx: endBaseRx,
+      endRy: endRy,
+      endRz: endRz,
+      bouncers: bouncers,
+      bounceTotal: bounceTotal,
+      wobbleDur: wobbleDur,
+      totalDur: gatherDur + bounceTotal + wobbleDur,
+      baseFreq: baseFreqs[idx] + (Math.random() * 140 - 70),
+      pan: pans[idx],
+      hitKick: (Math.random() < 0.5 ? 1 : -1) * (16 + Math.random() * 10),
+      rimSign: Math.random() < 0.5 ? -1 : 1,
+      rimTick1: false,
+      rimTick2: false
+    };
+  }
+
+  function evalLyCoinAt(plan, elapsed, onHit) {
+    var gDur = plan.gatherDur;
+    if (elapsed <= gDur) {
+      var u = easeInOutQuad(Math.max(0, elapsed / gDur));
+      var shake = Math.sin(u * Math.PI * 5) * (1 - u * 0.25) * 6.5;
+      return {
+        x: plan.startPose.x + (plan.gatherX - plan.startPose.x) * u + shake * 0.5,
+        y: plan.startPose.y + (plan.gatherY - plan.startPose.y) * u + Math.cos(u * Math.PI * 5) * 2.2,
+        z: plan.gatherZ * u + Math.abs(Math.sin(u * Math.PI * 5)) * 4.5,
+        rx: plan.startRx + Math.sin(u * Math.PI * 5) * 8,
+        ry: plan.gatherRy * u + shake * 0.9,
+        rz: plan.startPose.rz + (plan.gatherRz - plan.startPose.rz) * u + shake * 0.9
+      };
+    }
+
+    var bt = elapsed - gDur;
+    if (bt < plan.bounceTotal) {
+      var segIdx = 0;
+      var seg = plan.bouncers[0];
+      for (var i = 0; i < plan.bouncers.length; i++) {
+        var b = plan.bouncers[i];
+        if (bt >= b.t1 && !b.fired) {
+          b.fired = true;
+          if (onHit) onHit(b.energy, i, plan);
+        }
+        if (bt >= b.t0 && bt < b.t1) {
+          segIdx = i;
+          seg = b;
+        }
+      }
+      var su = Math.max(0, Math.min(1, (bt - seg.t0) / seg.dur));
+      var z = 4 * seg.h * su * (1 - su);
+
+      var slideDur = plan.bouncers[2].t1;
+      var slideE = easeOutCubic(Math.min(1, bt / slideDur));
+      var x = plan.gatherX + (plan.endX - plan.gatherX) * slideE;
+      var y = plan.gatherY + (plan.endY - plan.gatherY) * slideE;
+      var rz = plan.gatherRz + (plan.endRz - plan.gatherRz) * slideE;
+
+      var rx, ry;
+      if (segIdx === 0) {
+        rx = plan.startRx + (plan.endRx - plan.startRx) * su;
+        ry = plan.gatherRy + (plan.endRy - plan.gatherRy) * easeInOutQuad(su);
+      } else if (segIdx === 1) {
+        rx = plan.endRx + plan.hitKick * Math.sin(su * Math.PI);
+        ry = plan.endRy + plan.rimSign * 14 * Math.sin(su * Math.PI);
+      } else if (segIdx === 2) {
+        rx = plan.endRx + plan.hitKick * 0.42 * Math.sin(su * Math.PI);
+        ry = plan.endRy + plan.rimSign * 8 * Math.sin(su * Math.PI);
+      } else {
+        rx = plan.endRx;
+        ry = plan.endRy + plan.rimSign * 4 * Math.sin(su * Math.PI);
+      }
+
+      return { x: x, y: y, z: z, rx: rx, ry: ry, rz: rz };
+    }
+
+    for (var j = 0; j < plan.bouncers.length; j++) {
+      if (!plan.bouncers[j].fired) {
+        plan.bouncers[j].fired = true;
+        if (onHit) onHit(plan.bouncers[j].energy, j, plan);
+      }
+    }
+
+    // 阶段 3：铜钱边缘进动晃动落平（Euler 盘微晃）
+    var wt = bt - plan.bounceTotal;
+    if (wt < plan.wobbleDur) {
+      var wu = wt / plan.wobbleDur;
+      if (!plan.rimTick1 && wu >= 0.25) {
+        plan.rimTick1 = true;
+        playCopperHit(0.11, plan.baseFreq * 1.06, plan.pan, true);
+      }
+      if (!plan.rimTick2 && wu >= 0.58) {
+        plan.rimTick2 = true;
+        playCopperHit(0.06, plan.baseFreq * 1.09, plan.pan, true);
+      }
+      var damp = Math.pow(1 - wu, 2.0);
+      var phase = wu * Math.PI * 6;
+      return {
+        x: plan.endX,
+        y: plan.endY,
+        z: damp * 2.2,
+        rx: plan.endRx + Math.cos(phase) * 14 * damp,
+        ry: plan.endRy + Math.sin(phase) * 14 * damp * plan.rimSign,
+        rz: plan.endRz + Math.sin(phase * 0.5) * 2.4 * damp
+      };
+    }
+
+    return {
+      x: plan.endX,
+      y: plan.endY,
+      z: 0,
+      rx: plan.endBaseRx,
+      ry: 0,
+      rz: plan.endRz
+    };
+  }
+
+  function finishLiuyaoShake(coins, val, moving, sum, plans, autoContinue) {
+    lyState.rafId = null;
+    for (var i = 0; i < 3; i++) {
+      var p = plans[i];
+      lyState.poses[i] = { x: p.endX, y: p.endY, rz: p.endRz, yang: coins[i] === 1 };
+      applyLyCoinTransform(
+        document.getElementById("lyCoin" + i),
+        document.getElementById("lyShadow" + i),
+        p.endX, p.endY, 0, coins[i] ? 180 : 0, 0, p.endRz
+      );
+      setLyLabelState(document.getElementById("lyCoinLbl" + i), coins[i] ? "yang" : "yin");
+    }
+
+    lyState.rows.push({ val: val, moving: moving, sum: sum, coins: coins });
+    lyState.busy = false;
+
+    // 原地更新按钮、排盘与结果卡，绝不重建舞台导致铜钱闪跳
+    var btnsMount = document.getElementById("lyButtonsMount");
+    if (btnsMount) btnsMount.innerHTML = buildLiuyaoButtonsHtml();
+    bindLiuyaoButtons();
+    var linesMount = document.getElementById("lyLinesMount");
+    if (linesMount) linesMount.innerHTML = buildLiuyaoRowsHtml();
+    var resMount = document.getElementById("lyResultMount");
+    if (resMount && lyState.rows.length >= 6) resMount.innerHTML = buildLiuyaoResultHtml();
+
+    if (lyState.rows.length === 6) {
+      bridge.triggerHaptic("heads");
+      var resEl = document.getElementById("lyResultCard");
+      if (resEl && resEl.scrollIntoView) {
+        setTimeout(function () { resEl.scrollIntoView({ behavior: "smooth", block: "start" }); }, 120);
+      }
+    } else if (autoContinue && activeTab === "liuyao" && overlay.classList.contains("open")) {
+      lyState.autoTimer = setTimeout(function () {
+        lyState.autoTimer = null;
+        shakeOneYao(true);
+      }, 130);
+    }
   }
 
   function shakeOneYao(autoContinue) {
     if (lyState.busy || lyState.rows.length >= 6) return;
     lyState.busy = true;
+    // 在用户手势同步栈内提前解锁 AudioContext
+    primeAudio();
+    bridge.triggerHaptic("tap");
 
     // 3枚铜钱，每枚背面(阳)=3分，字面(阴)=2分；总分 6老阴(动) 7少阳 8少阴 9老阳(动)
     var coins = [randBit(), randBit(), randBit()]; // 1=背(阳) 0=字(阴)
@@ -542,48 +1088,108 @@
     if (sBtn) sBtn.disabled = true;
     if (aBtn) aBtn.disabled = true;
 
-    playCopperCoinsToss();
-    bridge.triggerHaptic("tap");
-
-    var dur = autoContinue ? 460 : 720;
+    var coinEls = [];
+    var shEls = [];
     for (var i = 0; i < 3; i++) {
-      var el = document.getElementById("lyCoin" + i);
-      var lbl = document.getElementById("lyCoinLbl" + i);
-      if (el) {
-        el.classList.remove("tossing");
-        el.style.setProperty("--dur", (dur + i * 55) + "ms");
-        // 背面(阳)为 rotateX(180deg)，字面(阴)为 0deg
-        el.style.setProperty("--end-rx", coins[i] ? "180deg" : "0deg");
-        el.style.setProperty("--end-rz", ((i - 1) * 14) + "deg");
-        void el.offsetWidth;
-        el.classList.add("tossing");
-      }
-      if (lbl) lbl.textContent = "抛掷中...";
+      coinEls.push(document.getElementById("lyCoin" + i));
+      shEls.push(document.getElementById("lyShadow" + i));
+      setLyLabelState(document.getElementById("lyCoinLbl" + i), "tossing");
     }
 
-    lyState.autoTimer = setTimeout(function () {
-      lyState.autoTimer = null;
-      lyState.rows.push({ val: val, moving: moving, sum: sum, coins: coins });
-      lyState.busy = false;
-      renderLiuyao();
-      // 更新刚刚落定的铜钱文字标记
-      for (var j = 0; j < 3; j++) {
-        var lbl2 = document.getElementById("lyCoinLbl" + j);
-        var ce = document.getElementById("lyCoin" + j);
-        if (lbl2) lbl2.textContent = coins[j] ? "背 · 阳(3)" : "字 · 阴(2)";
-        if (ce) ce.style.transform = "rotateX(" + (coins[j] ? 180 : 0) + "deg) rotateZ(" + ((j - 1) * 14) + "deg)";
-      }
+    var stage = document.getElementById("lyStage");
+    var stageW = stage ? stage.clientWidth : 480;
+    var maxScatterX = stageW < 400 ? 6 : 16;
 
-      if (lyState.rows.length === 6) {
-        bridge.triggerHaptic("heads");
-        var resEl = document.getElementById("lyResultCard");
-        if (resEl && resEl.scrollIntoView) {
-          setTimeout(function () { resEl.scrollIntoView({ behavior: "smooth", block: "start" }); }, 120);
+    // 随机打乱三枚铜钱主抛先后落地错落顺序（55–115ms 间隔）
+    var order = [0, 1, 2];
+    for (var sh = order.length - 1; sh > 0; sh--) {
+      var sw = Math.floor(Math.random() * (sh + 1));
+      var tmp = order[sh];
+      order[sh] = order[sw];
+      order[sw] = tmp;
+    }
+    var staggers = [0, 0, 0];
+    staggers[order[1]] = 55 + Math.random() * 25;
+    staggers[order[2]] = staggers[order[1]] + 55 + Math.random() * 35;
+
+    var plans = [
+      planLyCoin(0, lyState.poses[0], coins[0] === 1, maxScatterX, !!autoContinue, staggers[0]),
+      planLyCoin(1, lyState.poses[1], coins[1] === 1, maxScatterX, !!autoContinue, staggers[1]),
+      planLyCoin(2, lyState.poses[2], coins[2] === 1, maxScatterX, !!autoContinue, staggers[2])
+    ];
+    var maxDur = Math.max(plans[0].totalDur, plans[1].totalDur, plans[2].totalDur);
+
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      var rStart = performance.now();
+      var rDur = 260;
+      var firedR = [false, false, false];
+      function stepReduced(now) {
+        var elapsed = now - rStart;
+        var u = Math.min(1, elapsed / rDur);
+        var e = easeOutCubic(u);
+        for (var k = 0; k < 3; k++) {
+          var p = plans[k];
+          if (!firedR[k] && elapsed >= k * 55) {
+            firedR[k] = true;
+            playCopperHit(0.6, p.baseFreq, p.pan, false);
+          }
+          applyLyCoinTransform(
+            coinEls[k], shEls[k],
+            p.startPose.x + (p.endX - p.startPose.x) * e,
+            p.startPose.y + (p.endY - p.startPose.y) * e,
+            Math.sin(u * Math.PI) * 16,
+            p.startRx + (p.endBaseRx - p.startRx) * e,
+            0,
+            p.startPose.rz + (p.endRz - p.startPose.rz) * e
+          );
         }
-      } else if (autoContinue && activeTab === "liuyao" && overlay.classList.contains("open")) {
-        lyState.autoTimer = setTimeout(function () { shakeOneYao(true); }, 110);
+        if (u < 1) {
+          lyState.rafId = requestAnimationFrame(stepReduced);
+        } else {
+          finishLiuyaoShake(coins, val, moving, sum, plans, autoContinue);
+        }
       }
-    }, dur + 120);
+      lyState.rafId = requestAnimationFrame(stepReduced);
+      return;
+    }
+
+    var shakeTimes = autoContinue ? [28, 72] : [45, 108, 165, 222];
+    var shakeFired = [];
+    for (var sf = 0; sf < shakeTimes.length; sf++) shakeFired.push(false);
+
+    var startTs = performance.now();
+    var firstLandingHaptic = false;
+
+    function onCoinHit(energy, bounceIdx, plan) {
+      playCopperHit(energy, plan.baseFreq * (1 + bounceIdx * 0.015), plan.pan, false);
+      if (bounceIdx === 0 && !firstLandingHaptic) {
+        firstLandingHaptic = true;
+        bridge.triggerHaptic("tap");
+      }
+    }
+
+    function step(now) {
+      var elapsed = now - startTs;
+      for (var s = 0; s < shakeTimes.length; s++) {
+        if (!shakeFired[s] && elapsed >= shakeTimes[s]) {
+          shakeFired[s] = true;
+          var sp = (Math.random() * 0.7 - 0.35);
+          playCopperShake(sp, 0.94 + Math.random() * 0.14, 0.14 + Math.random() * 0.08);
+        }
+      }
+      for (var k = 0; k < 3; k++) {
+        var pose = evalLyCoinAt(plans[k], elapsed, onCoinHit);
+        applyLyCoinTransform(coinEls[k], shEls[k], pose.x, pose.y, pose.z, pose.rx, pose.ry, pose.rz);
+      }
+      if (elapsed < maxDur) {
+        lyState.rafId = requestAnimationFrame(step);
+      } else {
+        finishLiuyaoShake(coins, val, moving, sum, plans, autoContinue);
+      }
+    }
+
+    lyState.rafId = requestAnimationFrame(step);
   }
 
   function buildLiuyaoResultHtml() {
