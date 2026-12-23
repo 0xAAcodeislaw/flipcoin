@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="preload" as="image" type="image/webp" href="./assets/heads.webp?v=3">
 <link rel="preload" as="image" type="image/webp" href="./assets/tails.webp?v=3">
-<link rel="stylesheet" href="./css/divination.css?v=3">
+<link rel="stylesheet" href="./css/divination.css?v=4">
 <style>
   :root{
     color-scheme:dark;
@@ -941,9 +941,6 @@
     .card{padding:18px 20px 12px}
     .bar{margin:14px 0 12px}
   }
-  @media (prefers-reduced-motion:reduce){
-    .result.flipping,.result.pop,.coin-float,.shadow.idle,.ambient-glow.flipping,.bar:not(.empty)::after,.dot.latest,.streak-badge{animation:none !important}
-  }
 </style>
 </head>
 <body>
@@ -1286,7 +1283,8 @@
   var iconOff = document.getElementById("iconSoundOff");
   var iosHapticLabel = document.getElementById("iosHapticLabel");
 
-  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // 交互式 3D 抛掷与音效不跟随系统减动设置降级，避免 macOS 开启减动后电脑端动画和声音被阉割
+  var reduceMotion = false;
   var vibrateFn =
     (typeof navigator.vibrate === "function" && navigator.vibrate.bind(navigator)) ||
     (typeof navigator.webkitVibrate === "function" && navigator.webkitVibrate.bind(navigator)) ||
@@ -1478,7 +1476,8 @@
   function unlockAudio() {
     var ctx = initAudioGraph();
     if (!ctx) return;
-    if (ctx.state === "suspended") {
+    if (ctx.state === "running") return;
+    if (ctx.resume) {
       ctx.resume().catch(function () {});
     }
     try {
@@ -2225,6 +2224,7 @@
 
   function flip(boost) {
     if (busy) return;
+    unlockAudio();
     busy = true;
     wrap.classList.add("busy");
     shadow.classList.remove("idle");
@@ -2647,9 +2647,9 @@
     geekModal.setAttribute("aria-hidden", "true");
   }
 
-  window.addEventListener("pointerdown", unlockAudio, { passive: true, once: true });
-  window.addEventListener("touchstart", unlockAudio, { passive: true, once: true });
-  window.addEventListener("keydown", unlockAudio, { passive: true, once: true });
+  window.addEventListener("pointerdown", unlockAudio, { passive: true });
+  window.addEventListener("touchstart", unlockAudio, { passive: true });
+  window.addEventListener("keydown", unlockAudio, { passive: true });
 
   // Desktop 3D magnetic tilt + live metallic glint
   var canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -2925,6 +2925,7 @@
   // Bridge for divination modules (reuses audio graph, haptics, FX burst, and CSPRNG)
   window.__flipcoinBridge = {
     isMuted: function () { return state.muted; },
+    primeAudio: unlockAudio,
     getAudio: function () {
       var ctx = initAudioGraph();
       return ctx && masterGain ? { ctx: ctx, dest: masterGain } : null;
@@ -2946,6 +2947,6 @@
 </script>
 <div id="oracleOverlay" class="oracle-overlay" aria-hidden="true"></div>
 <script src="./js/iching-data.js?v=1"></script>
-<script src="./js/divination.js?v=3"></script>
+<script src="./js/divination.js?v=4"></script>
 </body>
 </html>

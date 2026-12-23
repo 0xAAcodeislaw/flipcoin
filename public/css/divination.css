@@ -248,7 +248,6 @@
   justify-content:center;
   gap:clamp(10px,3vw,28px);
   padding:32px 6px 16px;
-  perspective:1050px;
   min-height:clamp(188px,44vw,224px);
   border-radius:16px;
   background:radial-gradient(ellipse 84% 56% at 50% 68%,rgba(214,174,102,0.12) 0%,rgba(255,255,255,0.025) 54%,transparent 78%);
@@ -263,7 +262,6 @@
   flex-direction:column;
   align-items:center;
   gap:12px;
-  perspective:900px;
   overflow:visible;
 }
 .ly-coin-arena{
@@ -273,10 +271,11 @@
   display:flex;
   align-items:center;
   justify-content:center;
-  transform-style:preserve-3d;
+  perspective:950px;
 }
 .ly-coin-shadow{
   position:absolute;
+  z-index:1;
   left:12%;
   right:12%;
   bottom:-4px;
@@ -290,6 +289,7 @@
 }
 .ly-coin-wrap{
   position:relative;
+  z-index:2;
   width:100%;
   height:100%;
   transform-style:preserve-3d;
@@ -594,7 +594,6 @@
   gap:clamp(16px,4.5vw,44px);
   min-height:clamp(280px,66vw,352px);
   padding:40px 8px 18px;
-  perspective:1100px;
   cursor:pointer;
   border-radius:16px;
   background:radial-gradient(ellipse 82% 50% at 50% 72%,rgba(214,158,92,0.10) 0%,rgba(255,255,255,0.025) 52%,transparent 78%);
@@ -608,7 +607,6 @@
   flex-direction:column;
   align-items:center;
   gap:14px;
-  perspective:950px;
   overflow:visible;
 }
 .sb-cup-arena{
@@ -618,10 +616,11 @@
   display:flex;
   align-items:center;
   justify-content:center;
-  transform-style:preserve-3d;
+  perspective:1050px;
 }
 .sb-shadow{
   position:absolute;
+  z-index:1;
   left:10%;
   right:10%;
   bottom:4px;
@@ -635,6 +634,7 @@
 }
 .sb-cup{
   position:relative;
+  z-index:2;
   width:100%;
   height:100%;
   transform-style:preserve-3d;
@@ -877,7 +877,4 @@
   .oracle-tab{padding:6px 9px;font-size:11.5px}
   .oracle-nav-spacer{display:none}
   .oracle-entry{font-size:12px;padding:9px 6px}
-}
-@media (prefers-reduced-motion:reduce){
-  .mh-ring-outer,.mh-ring-inner{animation:none !important}
 }

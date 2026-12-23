@@ -54,6 +54,10 @@
   // 在用户点击事件同步栈内预解锁 AudioContext，确保后续 rAF 撞击帧正常发声
   function primeAudio() {
     if (bridge.isMuted && bridge.isMuted()) return;
+    if (bridge.primeAudio) {
+      bridge.primeAudio();
+      return;
+    }
     if (!bridge.getAudio) return;
     var pair = bridge.getAudio();
     if (!pair || !pair.ctx) return;
@@ -62,19 +66,25 @@
     }
   }
 
-  // 合掌摇钱：铜钱互相磕碰的短脆金属声
-  function playCopperShake(pan, pitch, amp) {
-    var p = pitch == null ? 1.0 : pitch;
-    var a = amp == null ? 0.16 : amp;
-    playAudio(function (ctx, dest) {
-      var t0 = ctx.currentTime;
-      var out = dest;
-      if (ctx.createStereoPanner) {
+  function makePannedOut(ctx, dest, pan) {
+    if (ctx.createStereoPanner) {
+      try {
         var sp = ctx.createStereoPanner();
         sp.pan.value = Math.max(-1, Math.min(1, pan || 0));
         sp.connect(dest);
-        out = sp;
-      }
+        return sp;
+      } catch (err) {}
+    }
+    return dest;
+  }
+
+  // 合掌摇钱：铜钱互相磕碰的短脆金属声
+  function playCopperShake(pan, pitch, amp) {
+    var p = pitch == null ? 1.0 : pitch;
+    var a = amp == null ? 0.24 : amp;
+    playAudio(function (ctx, dest) {
+      var t0 = ctx.currentTime;
+      var out = makePannedOut(ctx, dest, pan);
 
       [2350, 3740, 5620].forEach(function (base, i) {
         var osc = ctx.createOscillator();
@@ -120,13 +130,7 @@
     var ringDur = isRimTick ? 0.065 : (0.16 + e * 0.18);
     playAudio(function (ctx, dest) {
       var t0 = ctx.currentTime;
-      var out = dest;
-      if (ctx.createStereoPanner) {
-        var sp = ctx.createStereoPanner();
-        sp.pan.value = Math.max(-1, Math.min(1, pan || 0));
-        sp.connect(dest);
-        out = sp;
-      }
+      var out = makePannedOut(ctx, dest, pan);
 
       var ratios = [1.0, 1.59, 2.14, 2.92, 3.84];
       var weights = [0.42, 0.28, 0.18, 0.12, 0.07];
@@ -139,7 +143,7 @@
         osc.frequency.setValueAtTime(freq, t0);
         osc.frequency.exponentialRampToValueAtTime(freq * 0.994, t0 + ringDur);
         var modeDur = Math.max(0.035, ringDur * (1 - i * 0.14));
-        var amp = e * weights[i] * (isRimTick ? 0.65 : 0.9);
+        var amp = e * weights[i] * (isRimTick ? 0.72 : 1.0);
         g.gain.setValueAtTime(0.0001, t0);
         g.gain.linearRampToValueAtTime(Math.max(0.0002, amp), t0 + 0.0018);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + modeDur);
@@ -227,7 +231,7 @@
         osc.type = "triangle";
         osc.frequency.setValueAtTime(base, t0);
         osc.frequency.exponentialRampToValueAtTime(base * 0.78, t0 + 0.032);
-        var amp = i === 0 ? 0.16 : 0.10;
+        var amp = i === 0 ? 0.24 : 0.15;
         g.gain.setValueAtTime(0.0001, t0);
         g.gain.linearRampToValueAtTime(amp, t0 + 0.002);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.036);
@@ -264,13 +268,7 @@
     var p = pitch == null ? 1.0 : pitch;
     playAudio(function (ctx, dest) {
       var t0 = ctx.currentTime;
-      var out = dest;
-      if (ctx.createStereoPanner) {
-        var sp = ctx.createStereoPanner();
-        sp.pan.value = Math.max(-1, Math.min(1, pan || 0));
-        sp.connect(dest);
-        out = sp;
-      }
+      var out = makePannedOut(ctx, dest, pan);
 
       [560, 1060, 1840].forEach(function (base, i) {
         var osc = ctx.createOscillator();
@@ -1119,41 +1117,6 @@
     ];
     var maxDur = Math.max(plans[0].totalDur, plans[1].totalDur, plans[2].totalDur);
 
-    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      var rStart = performance.now();
-      var rDur = 260;
-      var firedR = [false, false, false];
-      function stepReduced(now) {
-        var elapsed = now - rStart;
-        var u = Math.min(1, elapsed / rDur);
-        var e = easeOutCubic(u);
-        for (var k = 0; k < 3; k++) {
-          var p = plans[k];
-          if (!firedR[k] && elapsed >= k * 55) {
-            firedR[k] = true;
-            playCopperHit(0.6, p.baseFreq, p.pan, false);
-          }
-          applyLyCoinTransform(
-            coinEls[k], shEls[k],
-            p.startPose.x + (p.endX - p.startPose.x) * e,
-            p.startPose.y + (p.endY - p.startPose.y) * e,
-            Math.sin(u * Math.PI) * 16,
-            p.startRx + (p.endBaseRx - p.startRx) * e,
-            0,
-            p.startPose.rz + (p.endRz - p.startPose.rz) * e
-          );
-        }
-        if (u < 1) {
-          lyState.rafId = requestAnimationFrame(stepReduced);
-        } else {
-          finishLiuyaoShake(coins, val, moving, sum, plans, autoContinue);
-        }
-      }
-      lyState.rafId = requestAnimationFrame(stepReduced);
-      return;
-    }
-
     var shakeTimes = autoContinue ? [28, 72] : [45, 108, 165, 222];
     var shakeFired = [];
     for (var sf = 0; sf < shakeTimes.length; sf++) shakeFired.push(false);
@@ -1175,7 +1138,7 @@
         if (!shakeFired[s] && elapsed >= shakeTimes[s]) {
           shakeFired[s] = true;
           var sp = (Math.random() * 0.7 - 0.35);
-          playCopperShake(sp, 0.94 + Math.random() * 0.14, 0.14 + Math.random() * 0.08);
+          playCopperShake(sp, 0.94 + Math.random() * 0.14, 0.22 + Math.random() * 0.08);
         }
       }
       for (var k = 0; k < 3; k++) {
@@ -1345,6 +1308,7 @@
   function castMeihua() {
     if (mhState.busy) return;
     mhState.busy = true;
+    primeAudio();
 
     var now = new Date();
     var shichen = getShichenIndex(now.getHours());
@@ -1880,6 +1844,7 @@
   function tossShengbei() {
     if (sbState.busy) return;
     sbState.busy = true;
+    primeAudio();
 
     var leftFlat = randBit() === 1;
     var rightFlat = randBit() === 1;
@@ -1900,42 +1865,6 @@
     var planL = planCup(0, sbState.poseL, leftFlat, maxScatterX);
     var planR = planCup(1, sbState.poseR, rightFlat, maxScatterX);
     var maxDur = Math.max(planL.totalDur, planR.totalDur);
-
-    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      var rStart = performance.now();
-      var rDur = 280;
-      playWoodHit(0.55, 1.0, 0);
-      function stepReduced(now) {
-        var u = Math.min(1, (now - rStart) / rDur);
-        var e = easeOutCubic(u);
-        applyCupTransform(
-          cupL, shL,
-          planL.startPose.x + (planL.endX - planL.startPose.x) * e,
-          planL.startPose.y + (planL.endY - planL.startPose.y) * e,
-          Math.sin(u * Math.PI) * 18,
-          planL.startRx + (planL.endBaseRx - planL.startRx) * e,
-          0,
-          planL.startPose.rz + (planL.endRz - planL.startPose.rz) * e
-        );
-        applyCupTransform(
-          cupR, shR,
-          planR.startPose.x + (planR.endX - planR.startPose.x) * e,
-          planR.startPose.y + (planR.endY - planR.startPose.y) * e,
-          Math.sin(u * Math.PI) * 18,
-          planR.startRx + (planR.endBaseRx - planR.startRx) * e,
-          0,
-          planR.startPose.rz + (planR.endRz - planR.startPose.rz) * e
-        );
-        if (u < 1) {
-          sbState.rafId = requestAnimationFrame(stepReduced);
-        } else {
-          finishShengbeiToss(leftFlat, rightFlat, planL, planR);
-        }
-      }
-      sbState.rafId = requestAnimationFrame(stepReduced);
-      return;
-    }
 
     var startTs = performance.now();
     var claspPlayed = false;
