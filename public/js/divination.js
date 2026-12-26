@@ -840,6 +840,7 @@
 
   function applyLyCoinTransform(coinEl, shadowEl, x, y, z, rx, ry, rz) {
     if (coinEl) {
+      // 严禁在 preserve-3d 容器自身设置 filter，避免 CSS 规范强制扁平化导致最后一帧"变脸"
       var scale = 1 + Math.max(0, z) * 0.0017;
       coinEl.style.transform =
         "translate3d(" + x.toFixed(1) + "px," + (y - z).toFixed(1) + "px,0px) " +
@@ -847,13 +848,6 @@
         "rotateZ(" + rz.toFixed(1) + "deg) " +
         "rotateX(" + rx.toFixed(1) + "deg) " +
         "rotateY(" + ry.toFixed(1) + "deg)";
-      if (z > 0.2 || Math.abs(ry) > 0.5) {
-        var rRad = Math.PI / 180;
-        var light = 0.74 + 0.32 * Math.abs(Math.cos(rx * rRad) * Math.cos(ry * rRad));
-        coinEl.style.filter = "brightness(" + light.toFixed(3) + ")";
-      } else {
-        coinEl.style.filter = "";
-      }
     }
     if (shadowEl) {
       var shScale = Math.max(0.42, 1 - z / 250);
@@ -1070,19 +1064,25 @@
       var y = plan.gatherY + (plan.endY - plan.gatherY) * slideE;
       var rz = plan.gatherRz + (plan.endRz - plan.gatherRz) * slideE;
 
+      var spinDur = plan.bouncers[0].dur + plan.bouncers[1].dur;
       var rx, ry;
-      if (segIdx === 0) {
-        rx = plan.startRx + (plan.endRx - plan.startRx) * su;
-        ry = plan.gatherRy + (plan.endRy - plan.gatherRy) * easeInOutQuad(su);
-      } else if (segIdx === 1) {
-        rx = plan.endRx + plan.hitKick * Math.sin(su * Math.PI);
-        ry = plan.endRy + plan.rimSign * 14 * Math.sin(su * Math.PI);
+      if (bt < spinDur) {
+        var rU = Math.min(1, bt / spinDur);
+        rx = plan.startRx + (plan.endRx - plan.startRx) * (1 - Math.pow(1 - rU, 2.35));
       } else if (segIdx === 2) {
-        rx = plan.endRx + plan.hitKick * 0.42 * Math.sin(su * Math.PI);
-        ry = plan.endRy + plan.rimSign * 8 * Math.sin(su * Math.PI);
+        rx = plan.endRx + plan.hitKick * 0.32 * Math.sin(su * Math.PI);
       } else {
         rx = plan.endRx;
-        ry = plan.endRy + plan.rimSign * 4 * Math.sin(su * Math.PI);
+      }
+
+      if (segIdx === 0) {
+        ry = plan.gatherRy + (plan.endRy - plan.gatherRy) * easeOutCubic(su);
+      } else if (segIdx === 1) {
+        ry = plan.endRy + plan.rimSign * 12 * Math.sin(su * Math.PI);
+      } else if (segIdx === 2) {
+        ry = plan.endRy + plan.rimSign * 7 * Math.sin(su * Math.PI);
+      } else {
+        ry = plan.endRy + plan.rimSign * 3.5 * Math.sin(su * Math.PI);
       }
 
       return { x: x, y: y, z: z, rx: rx, ry: ry, rz: rz };
@@ -1434,24 +1434,26 @@
       var dt = Math.min(0.05, Math.max(0.001, (now - mhState.lastTs) / 1000));
       mhState.lastTs = now;
 
-      if (mhState.animMode === "idle") {
-        mhState.outerDeg = (mhState.outerDeg + dt * 9) % 360;
-        mhState.midDeg = (mhState.midDeg - dt * 15) % 360;
-        mhState.coreDeg = (mhState.coreDeg + dt * 20) % 360;
-        mhState.tiltX = 28 + Math.sin(now * 0.0009) * 3.5;
-        mhState.tiltY = Math.cos(now * 0.0007) * 4.5;
+      if (mhState.animMode === "idle" || mhState.animMode === "locked") {
+        if (mhState.animMode === "idle") {
+          mhState.outerDeg = (mhState.outerDeg + dt * 9) % 360;
+        }
+        mhState.midDeg = (mhState.midDeg - dt * (mhState.animMode === "locked" ? 7 : 15)) % 360;
+        mhState.coreDeg = (mhState.coreDeg + dt * (mhState.animMode === "locked" ? 10 : 20)) % 360;
+        mhState.tiltX = 28 + Math.sin(now * 0.0009) * 3.0;
+        mhState.tiltY = Math.cos(now * 0.0007) * 3.5;
         applyMeihuaTransforms();
         mhState.rafId = requestAnimationFrame(tick);
         return;
       }
 
-      // 演易三阶段物理旋盘
+      // 演易三阶段物理旋盘（easeOutQuart 减速对齐 12 点钟上卦金针）
       var elapsed = now - mhState.spinStart;
       var dur = mhState.spinDur;
       var u = Math.min(1, elapsed / dur);
       var sp = mhState.spinPending;
       if (sp) {
-        var ease = 1 - Math.pow(1 - u, 3);
+        var ease = 1 - Math.pow(1 - u, 4);
         mhState.outerDeg = sp.oStart + sp.oDelta * ease;
         mhState.midDeg = sp.mStart + sp.mDelta * ease;
         mhState.coreDeg = sp.cStart + sp.cDelta * ease;
@@ -1473,10 +1475,13 @@
       if (u >= 1) {
         var finished = sp ? sp.result : null;
         mhState.spinPending = null;
-        mhState.animMode = "idle";
+        mhState.animMode = finished ? "locked" : "idle";
         mhState.busy = false;
         var mhStage = document.getElementById("mhStage");
-        if (mhStage) mhStage.classList.remove("is-spinning");
+        if (mhStage) {
+          mhStage.classList.remove("is-spinning");
+          if (finished) mhStage.classList.add("is-locked");
+        }
         var btn = document.getElementById("mhCastBtn");
         if (btn) btn.disabled = false;
 
@@ -1556,8 +1561,9 @@
       (mhState.mode === "number" ? '<button class="o-btn o-btn-ghost" id="mhRandBtn" type="button">随机采数</button>' : '') +
       '  </div>' +
       '</div>' +
-      '<div class="o-card mh-stage" id="mhStage" title="点击演易起卦">' +
+      '<div class="o-card mh-stage' + (mhState.result ? " is-locked" : "") + '" id="mhStage" title="点击演易起卦">' +
       '  <div class="mh-aura"></div>' +
+      '  <div class="mh-pointer-top" aria-hidden="true"></div>' +
       '  <div class="mh-compass-shadow"></div>' +
       '  <div class="mh-compass-3d" id="mhCompass">' +
       '    <div class="mh-layer mh-layer-base">' + buildCompassBaseSvg() + '</div>' +
@@ -1692,7 +1698,12 @@
     var stageEl = document.getElementById("mhStage");
     var btn = document.getElementById("mhCastBtn");
     if (btn) btn.disabled = true;
-    if (stageEl) stageEl.classList.add("is-spinning");
+    if (stageEl) {
+      stageEl.classList.remove("is-locked");
+      stageEl.classList.add("is-spinning");
+    }
+    var outerRingEl = document.getElementById("mhOuterRing");
+    if (outerRingEl) outerRingEl.innerHTML = buildCompassOuterSvg(null, null);
     var tag = document.getElementById("mhResultTag");
     if (tag) {
       tag.classList.add("empty");
@@ -1702,14 +1713,23 @@
     playGuqinChime();
     bridge.triggerHaptic("tap");
 
+    // 精确计算外环停角，使本次起出的「上卦」稳稳停在 12 点钟金针正下方，绝不末尾强行变脸
+    var triOrder = [1, 2, 3, 4, 8, 7, 6, 5];
+    var upperIdx = triOrder.indexOf(upperId);
+    if (upperIdx < 0) upperIdx = 0;
+    var targetMod = (360 - upperIdx * 45) % 360;
+    var curMod = ((mhState.outerDeg % 360) + 360) % 360;
+    var remDeg = (targetMod - curMod + 360) % 360;
+    var exactODelta = 720 + remDeg;
+
     mhState.animMode = "spinning";
     mhState.spinStart = performance.now();
-    mhState.spinDur = 1480;
+    mhState.spinDur = 1520;
     mhState.spinPending = {
       oStart: mhState.outerDeg,
       mStart: mhState.midDeg,
       cStart: mhState.coreDeg,
-      oDelta: 720 + Math.random() * 90,
+      oDelta: exactODelta,
       mDelta: -(900 + Math.random() * 120),
       cDelta: 1080,
       midWave: false,
@@ -1755,6 +1775,7 @@
   // =========================================================================
   function applyCupTransform(cupEl, shadowEl, x, y, z, rx, ry, rz) {
     if (cupEl) {
+      // 严禁在 preserve-3d 容器自身设置 filter，避免 CSS 规范强制扁平化导致最后一帧"变脸"
       var scale = 1 + Math.max(0, z) * 0.00145;
       cupEl.style.transform =
         "translate3d(" + x.toFixed(1) + "px," + (y - z).toFixed(1) + "px,0px) " +
@@ -1762,13 +1783,6 @@
         "rotateZ(" + rz.toFixed(1) + "deg) " +
         "rotateX(" + rx.toFixed(1) + "deg) " +
         "rotateY(" + ry.toFixed(1) + "deg)";
-      if (z > 0.2 || Math.abs(ry) > 0.5) {
-        var rRad = Math.PI / 180;
-        var light = 0.76 + 0.30 * Math.abs(Math.cos(rx * rRad) * Math.cos(ry * rRad));
-        cupEl.style.filter = "brightness(" + light.toFixed(3) + ")";
-      } else {
-        cupEl.style.filter = "";
-      }
     }
     if (shadowEl) {
       var shScale = Math.max(0.45, 1 - z / 280);
@@ -2019,18 +2033,24 @@
       var y = plan.gatherY + (plan.endY - plan.gatherY) * slideE;
       var rz = plan.gatherRz + (plan.endRz - plan.gatherRz) * slideE;
 
+      var spinDur = plan.bouncers[0].dur + plan.bouncers[1].dur;
       var rx, ry;
-      if (segIdx === 0) {
-        rx = plan.startRx + (plan.endRx - plan.startRx) * su;
-        ry = plan.gatherRy + (plan.endRy - plan.gatherRy) * easeInOutQuad(su);
-      } else if (segIdx === 1) {
-        rx = plan.endRx + plan.hitRxKick * Math.sin(su * Math.PI);
-        ry = plan.endRy + plan.wobbleSign * 14 * Math.sin(su * Math.PI);
+      if (bt < spinDur) {
+        var rU = Math.min(1, bt / spinDur);
+        rx = plan.startRx + (plan.endRx - plan.startRx) * (1 - Math.pow(1 - rU, 2.35));
       } else if (segIdx === 2) {
-        rx = plan.endRx + plan.hitRxKick * 0.35 * Math.sin(su * Math.PI);
-        ry = plan.endRy + plan.wobbleSign * 7 * Math.sin(su * Math.PI);
+        rx = plan.endRx + plan.hitRxKick * 0.28 * Math.sin(su * Math.PI);
       } else {
         rx = plan.endRx;
+      }
+
+      if (segIdx === 0) {
+        ry = plan.gatherRy + (plan.endRy - plan.gatherRy) * easeOutCubic(su);
+      } else if (segIdx === 1) {
+        ry = plan.endRy + plan.wobbleSign * 12 * Math.sin(su * Math.PI);
+      } else if (segIdx === 2) {
+        ry = plan.endRy + plan.wobbleSign * 6.5 * Math.sin(su * Math.PI);
+      } else {
         ry = plan.endRy + plan.wobbleSign * 3 * Math.sin(su * Math.PI);
       }
 

@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="preload" as="image" type="image/webp" href="./assets/heads.webp?v=3">
 <link rel="preload" as="image" type="image/webp" href="./assets/tails.webp?v=3">
-<link rel="stylesheet" href="./css/divination.css?v=5">
+<link rel="stylesheet" href="./css/divination.css?v=6">
 <style>
   :root{
     color-scheme:dark;
@@ -2048,13 +2048,10 @@
   }
 
   function applyPose(angleX, wobbleY, wobbleZ, yOffsetPx, scaleFactor) {
+    // 严禁在 preserve-3d 元素自身上设置 filter，否则 CSS 规范会将其扁平化为 flat 并在落定瞬间"变脸"
     shell.style.transform = "translate3d(0," + yOffsetPx.toFixed(2) + "px,0) scale(" + scaleFactor.toFixed(4) + ")";
     coin.style.transform =
       "rotateX(" + angleX.toFixed(2) + "deg) rotateY(" + wobbleY.toFixed(2) + "deg) rotateZ(" + wobbleZ.toFixed(2) + "deg)";
-    var cosA = Math.abs(Math.cos((angleX * Math.PI) / 180));
-    var cosY = Math.abs(Math.cos((wobbleY * Math.PI) / 180));
-    var light = 0.78 + 0.26 * (cosA * cosY);
-    coin.style.filter = (Math.abs(yOffsetPx) < 0.05 && Math.abs(wobbleY) < 0.05) ? "" : ("brightness(" + light.toFixed(3) + ")");
   }
 
   function updateShadow(heightRatio, pressScale) {
@@ -2437,7 +2434,7 @@
               var curMod = ((angleAtSwitch % 360) + 360) % 360;
               var wantedMod = isTails ? 180 : 0;
               var remMod = (wantedMod - curMod + 360) % 360;
-              var extraSpins = reduceMotion ? 360 : 720;
+              var extraSpins = reduceMotion ? 360 : (uSwitch > 0.55 ? 360 : 720);
               var newTarget = angleAtSwitch + extraSpins + remMod;
               targetAngle = newTarget;
             }
@@ -3043,6 +3040,6 @@
 <div id="oracleOverlay" class="oracle-overlay" aria-hidden="true"></div>
 <script src="./js/iching-data.js?v=2"></script>
 <script src="./js/oracle-engine.js?v=1"></script>
-<script src="./js/divination.js?v=5"></script>
+<script src="./js/divination.js?v=6"></script>
 </body>
 </html>

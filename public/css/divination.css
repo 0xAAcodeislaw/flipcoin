@@ -494,6 +494,24 @@
   pointer-events:none;
   transition:opacity .35s ease,transform .45s ease;
 }
+.mh-pointer-top{
+  position:absolute;
+  top:12px;
+  left:50%;
+  transform:translateX(-50%);
+  width:0;
+  height:0;
+  border-left:7px solid transparent;
+  border-right:7px solid transparent;
+  border-top:13px solid #f5d382;
+  z-index:8;
+  pointer-events:none;
+  transition:border-top-color .25s ease,transform .25s ease;
+}
+.mh-stage.is-locked .mh-pointer-top{
+  border-top-color:#8ef0d3;
+  transform:translateX(-50%) scale(1.12);
+}
 .mh-stage.is-spinning .mh-aura{
   opacity:1;
   transform:scale(1.18);
@@ -529,7 +547,7 @@
 }
 .mh-layer-base{
   transform:translateZ(-16px);
-  filter:drop-shadow(0 12px 18px rgba(0,0,0,0.55));
+  box-shadow:0 12px 24px rgba(0,0,0,0.55);
 }
 .mh-ring-outer{
   transform:translateZ(0px);
@@ -541,7 +559,7 @@
 .mh-core-taiji{
   inset:64px;
   transform:translateZ(26px);
-  filter:drop-shadow(0 8px 14px rgba(0,0,0,0.52));
+  box-shadow:0 8px 18px rgba(0,0,0,0.52);
 }
 .mh-result-tag{
   position:absolute;
