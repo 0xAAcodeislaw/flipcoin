@@ -191,32 +191,89 @@
     });
   }
 
-  // 梅花易数古风五声音阶拨弦与玉磬
+  // 梅花易数古风五声音阶拨弦与玉磬尾韵
   function playGuqinChime() {
     playAudio(function (ctx, dest) {
-      var notes = [523.25, 659.25, 783.99, 1046.5];
+      var notes = [392.0, 523.25, 659.25, 783.99, 1046.5];
       notes.forEach(function (freq, i) {
-        var t0 = ctx.currentTime + i * 0.12;
+        var t0 = ctx.currentTime + i * 0.13;
         var osc = ctx.createOscillator();
         var osc2 = ctx.createOscillator();
+        var osc3 = ctx.createOscillator();
         var g = ctx.createGain();
+        var g2 = ctx.createGain();
+        var g3 = ctx.createGain();
         osc.type = "sine";
         osc2.type = "triangle";
+        osc3.type = "sine";
         osc.frequency.setValueAtTime(freq, t0);
         osc2.frequency.setValueAtTime(freq * 2, t0);
-        var g2 = ctx.createGain();
-        g2.gain.value = 0.18;
+        osc3.frequency.setValueAtTime(freq * 3.01, t0);
+        g2.gain.value = 0.22;
+        g3.gain.value = 0.08;
         osc2.connect(g2);
+        osc3.connect(g3);
         g2.connect(g);
+        g3.connect(g);
         osc.connect(g);
         g.gain.setValueAtTime(0.0001, t0);
-        g.gain.linearRampToValueAtTime(0.18, t0 + 0.014);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.95);
+        g.gain.linearRampToValueAtTime(0.20, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.15);
         g.connect(dest);
         osc.start(t0);
         osc2.start(t0);
-        osc.stop(t0 + 1.0);
-        osc2.stop(t0 + 1.0);
+        osc3.start(t0);
+        osc.stop(t0 + 1.2);
+        osc2.stop(t0 + 1.2);
+        osc3.stop(t0 + 1.2);
+      });
+    });
+  }
+
+  // 六爻成卦古青铜编钟三音和鸣
+  function playHexagramCompleteChime() {
+    playAudio(function (ctx, dest) {
+      var freqs = [440, 587.33, 880];
+      freqs.forEach(function (f, i) {
+        var t0 = ctx.currentTime + i * 0.16;
+        [1, 1.5, 2.01].forEach(function (r, k) {
+          var osc = ctx.createOscillator();
+          var g = ctx.createGain();
+          osc.type = k === 0 ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(f * r, t0);
+          var amp = [0.22, 0.11, 0.06][k];
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(amp, t0 + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.25 - k * 0.2);
+          osc.connect(g);
+          g.connect(dest);
+          osc.start(t0);
+          osc.stop(t0 + 1.3);
+        });
+      });
+    });
+  }
+
+  // 三圣杯大吉庙宇铜磬浑厚和弦
+  function playShengbeiCelebration() {
+    playAudio(function (ctx, dest) {
+      var notes = [261.63, 392.0, 523.25, 659.25];
+      notes.forEach(function (f, i) {
+        var t0 = ctx.currentTime + i * 0.09;
+        [1, 2.003, 2.756].forEach(function (r, k) {
+          var osc = ctx.createOscillator();
+          var g = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f * r, t0);
+          var amp = [0.20, 0.08, 0.045][k];
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(amp, t0 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.85 - k * 0.35);
+          osc.connect(g);
+          g.connect(dest);
+          osc.start(t0);
+          osc.stop(t0 + 1.9);
+        });
       });
     });
   }
@@ -460,7 +517,29 @@
       { x: 0, y: 0, rz: 8, yang: false }
     ]
   };
-  var mhState = { mode: "number", question: "", n1: "", n2: "", n3: "", text: "", result: null, busy: false };
+  var mhState = {
+    mode: "number",
+    question: "",
+    n1: "",
+    n2: "",
+    n3: "",
+    text: "",
+    result: null,
+    busy: false,
+    rafId: null,
+    spinStart: 0,
+    spinDur: 1500,
+    outerDeg: 0,
+    midDeg: 0,
+    coreDeg: 0,
+    tiltX: 28,
+    tiltY: 0,
+    upperId: null,
+    lowerId: null,
+    animMode: "idle",
+    lastTs: 0,
+    spinPending: null
+  };
   var sbState = {
     question: "",
     mode: "single",
@@ -487,6 +566,16 @@
       lyState.rafId = null;
     }
     lyState.busy = false;
+  }
+
+  function cancelMeihuaAnim() {
+    if (mhState.rafId !== null) {
+      cancelAnimationFrame(mhState.rafId);
+      mhState.rafId = null;
+    }
+    mhState.spinPending = null;
+    mhState.animMode = "idle";
+    mhState.busy = false;
   }
 
   function cancelShengbeiAnim() {
@@ -531,6 +620,7 @@
 
   function closeOracle() {
     cancelLiuyaoAnim();
+    cancelMeihuaAnim();
     cancelShengbeiAnim();
     overlay.classList.remove("open");
     overlay.setAttribute("aria-hidden", "true");
@@ -539,6 +629,7 @@
 
   function switchTab(tab) {
     cancelLiuyaoAnim();
+    cancelMeihuaAnim();
     cancelShengbeiAnim();
     activeTab = tab;
     var tabs = overlay.querySelectorAll(".oracle-tab");
@@ -573,13 +664,15 @@
   var LY_COIN_OUTER = "M 100 6 A 94 94 0 1 0 100 194 A 94 94 0 1 0 100 6 Z M 72 72 L 128 72 L 128 128 L 72 128 Z";
   var LY_COIN_FIELD = "M 100 20 A 80 80 0 1 0 100 180 A 80 80 0 1 0 100 20 Z M 64 64 L 136 64 L 136 136 L 64 136 Z";
   var LY_SLICES = [
-    { z: -4.2, color: "#5a3d11" },
-    { z: -2.8, color: "#765319" },
-    { z: -1.4, color: "#986f28" },
-    { z: 0.0,  color: "#b6893a" },
-    { z: 1.4,  color: "#9a7129" },
-    { z: 2.8,  color: "#78551a" },
-    { z: 4.2,  color: "#5e4012" }
+    { z: -4.8, color: "#4f340e" },
+    { z: -3.6, color: "#6c4b17" },
+    { z: -2.4, color: "#906723" },
+    { z: -1.2, color: "#b18435" },
+    { z: 0.0,  color: "#cfa04d" },
+    { z: 1.2,  color: "#b18435" },
+    { z: 2.4,  color: "#906723" },
+    { z: 3.6,  color: "#6c4b17" },
+    { z: 4.8,  color: "#523710" }
   ];
 
   function copperEdgeSvg(shade) {
@@ -754,6 +847,13 @@
         "rotateZ(" + rz.toFixed(1) + "deg) " +
         "rotateX(" + rx.toFixed(1) + "deg) " +
         "rotateY(" + ry.toFixed(1) + "deg)";
+      if (z > 0.2 || Math.abs(ry) > 0.5) {
+        var rRad = Math.PI / 180;
+        var light = 0.74 + 0.32 * Math.abs(Math.cos(rx * rRad) * Math.cos(ry * rRad));
+        coinEl.style.filter = "brightness(" + light.toFixed(3) + ")";
+      } else {
+        coinEl.style.filter = "";
+      }
     }
     if (shadowEl) {
       var shScale = Math.max(0.42, 1 - z / 250);
@@ -1055,10 +1155,16 @@
     if (resMount && lyState.rows.length >= 6) resMount.innerHTML = buildLiuyaoResultHtml();
 
     if (lyState.rows.length === 6) {
+      playHexagramCompleteChime();
       bridge.triggerHaptic("heads");
+      var stRect = document.getElementById("lyStage");
+      if (stRect && bridge.emitOracleBurst) {
+        var r = stRect.getBoundingClientRect();
+        bridge.emitOracleBurst(r.left + r.width / 2, r.top + r.height / 2, 92, "gold");
+      }
       var resEl = document.getElementById("lyResultCard");
       if (resEl && resEl.scrollIntoView) {
-        setTimeout(function () { resEl.scrollIntoView({ behavior: "smooth", block: "start" }); }, 120);
+        setTimeout(function () { resEl.scrollIntoView({ behavior: "smooth", block: "start" }); }, 140);
       }
     } else if (autoContinue && activeTab === "liuyao" && overlay.classList.contains("open")) {
       lyState.autoTimer = setTimeout(function () {
@@ -1126,9 +1232,16 @@
 
     function onCoinHit(energy, bounceIdx, plan) {
       playCopperHit(energy, plan.baseFreq * (1 + bounceIdx * 0.015), plan.pan, false);
-      if (bounceIdx === 0 && !firstLandingHaptic) {
-        firstLandingHaptic = true;
-        bridge.triggerHaptic("tap");
+      if (bounceIdx === 0) {
+        var ce = coinEls[plan.idx];
+        if (ce && bridge.emitImpactSpark) {
+          var cr = ce.getBoundingClientRect();
+          bridge.emitImpactSpark(cr.left + cr.width / 2, cr.top + cr.height * 0.62, "gold", 8);
+        }
+        if (!firstLandingHaptic) {
+          firstLandingHaptic = true;
+          bridge.triggerHaptic("tap");
+        }
       }
     }
 
@@ -1158,26 +1271,18 @@
   function buildLiuyaoResultHtml() {
     var mainLines = lyState.rows.map(function (r) { return r.val; });
     var chgLines = lyState.rows.map(function (r) { return r.moving ? (1 - r.val) : r.val; });
-    var movingPos = [];
-    lyState.rows.forEach(function (r, idx) {
-      if (r.moving) movingPos.push(data.yaoName(idx, r.val));
-    });
-
     var mainHex = data.buildHexagram(mainLines);
     var mutHex = data.buildHexagram(data.getMutualLines(mainLines));
     var chgHex = data.buildHexagram(chgLines);
 
-    var guideText = "";
-    if (movingPos.length === 0) {
-      guideText = "六爻安静（无动爻）：按朱熹古法，直接以本卦【" + mainHex.hex.name + "】卦辞断当前与大势。";
-    } else if (movingPos.length === 1) {
-      guideText = "独动一爻（" + movingPos[0] + "）：主看本卦【" + mainHex.hex.name + "】动爻之变，参看变卦【" + chgHex.hex.name + "】结局走向。";
-    } else if (movingPos.length <= 3) {
-      guideText = "动爻 " + movingPos.length + " 个（" + movingPos.join("、") + "）：本卦【" + mainHex.hex.name + "】为因，变卦【" + chgHex.hex.name + "】为果，合参最准。";
-    } else {
-      guideText = "动爻较多（" + movingPos.join("、") + "）：局势变动剧烈，宜以变卦【" + chgHex.hex.name + "】作为最终趋势主导。";
+    if (window.OracleEngine && window.OracleEngine.buildLiuyaoReading) {
+      return window.OracleEngine.buildLiuyaoReading(mainHex, mutHex, chgHex, lyState.rows, lyState.question);
     }
 
+    var movingPos = [];
+    lyState.rows.forEach(function (r, idx) {
+      if (r.moving) movingPos.push(data.yaoName(idx, r.val));
+    });
     var qTag = lyState.question.trim() ? '<div class="o-question-tag">所问：' + escHtml(lyState.question.trim()) + '</div>' : "";
     return (
       '<div class="o-card o-result-card" id="lyResultCard">' +
@@ -1188,25 +1293,222 @@
       '  </div>' +
       hexTrioHtml(mainHex, mutHex, chgHex, movingPos.length) +
       '  <blockquote class="o-quote">卦辞：' + mainHex.hex.judgement + '</blockquote>' +
-      '  <p class="o-summary">' + mainHex.hex.meaning + '<br>' + guideText + '</p>' +
-      '  <div class="o-grid">' +
-      '    <div class="o-aspect"><b>事业 / 学业</b>' + mainHex.hex.career + '</div>' +
-      '    <div class="o-aspect"><b>感情 / 人际</b>' + mainHex.hex.love + '</div>' +
-      '    <div class="o-aspect"><b>财运 / 时机</b>' + mainHex.hex.wealth + '</div>' +
-      '    <div class="o-aspect"><b>行动建议</b>' + mainHex.hex.advice + (movingPos.length ? '（后期留意转向【' + chgHex.hex.short + '】：' + chgHex.hex.advice + '）' : '') + '</div>' +
-      '  </div>' +
+      '  <p class="o-summary">' + mainHex.hex.meaning + '</p>' +
       '</div>'
     );
   }
 
   // =========================================================================
-  // 模块 2：梅花易数（3D 八卦罗盘 + 体用五行生克）
+  // 模块 2：梅花易数（4层悬浮 3D 八卦罗盘 + rAF 物理演易 + 体用五行生克）
   // =========================================================================
   function getShichenIndex(hour) {
     return Math.floor(((hour + 1) % 24) / 2) + 1; // 子1 丑2 ... 亥12
   }
   function getShichenName(idx) {
     return ["", "子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"][idx] || "子";
+  }
+
+  function buildCompassBaseSvg() {
+    var ticks = "";
+    for (var i = 0; i < 24; i++) {
+      var a = (i * 15) * Math.PI / 180;
+      var r1 = i % 3 === 0 ? 86 : 90;
+      var r2 = 96;
+      ticks += '<line x1="' + (100 + r1 * Math.sin(a)).toFixed(1) + '" y1="' + (100 - r1 * Math.cos(a)).toFixed(1) + '" x2="' + (100 + r2 * Math.sin(a)).toFixed(1) + '" y2="' + (100 - r2 * Math.cos(a)).toFixed(1) + '" stroke="' + (i % 3 === 0 ? "rgba(232,199,128,0.68)" : "rgba(122,225,195,0.30)") + '" stroke-width="' + (i % 3 === 0 ? "1.6" : "1.0") + '"/>';
+    }
+    return (
+      '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs><radialGradient id="mhBaseG" cx="50%" cy="46%" r="54%">' +
+      '<stop offset="0%" stop-color="#192122"/><stop offset="68%" stop-color="#131618"/><stop offset="100%" stop-color="#2c2416"/>' +
+      '</radialGradient></defs>' +
+      '<circle cx="100" cy="100" r="97" fill="url(#mhBaseG)" stroke="rgba(214,174,102,0.52)" stroke-width="2.2"/>' +
+      '<circle cx="100" cy="100" r="84" fill="none" stroke="rgba(122,225,195,0.22)" stroke-width="1"/>' +
+      ticks +
+      '</svg>'
+    );
+  }
+
+  function buildCompassOuterSvg(upperId, lowerId) {
+    var triOrder = [1, 2, 3, 4, 8, 7, 6, 5];
+    var items = "";
+    for (var i = 0; i < 8; i++) {
+      var id = triOrder[i];
+      var deg = i * 45;
+      var t = data.TRIGRAMS[id];
+      var isUpper = upperId === id;
+      var isLower = lowerId === id;
+      var color = isUpper ? "#8ef0d3" : (isLower ? "#fce19c" : "#e2c27f");
+      var glow = (isUpper || isLower) ? '<circle cx="100" cy="24" r="14" fill="' + (isUpper ? "rgba(122,225,195,0.22)" : "rgba(232,199,128,0.22)") + '" stroke="' + color + '" stroke-width="1.2"/>' : "";
+      items +=
+        '<g transform="rotate(' + deg + ' 100 100)">' +
+        glow +
+        '<text x="100" y="21" text-anchor="middle" dominant-baseline="middle" fill="' + color + '" font-size="14" font-weight="700">' + t.symbol + '</text>' +
+        '<text x="100" y="34" text-anchor="middle" dominant-baseline="middle" fill="' + color + '" fill-opacity="0.88" font-size="7.5" font-weight="700" font-family="PingFang SC,sans-serif">' + t.name + '</text>' +
+        '</g>';
+    }
+    return (
+      '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs><linearGradient id="mhRingG" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0%" stop-color="#f5dc99"/><stop offset="50%" stop-color="#b68938"/><stop offset="100%" stop-color="#694c19"/>' +
+      '</linearGradient></defs>' +
+      '<circle cx="100" cy="100" r="90" fill="none" stroke="url(#mhRingG)" stroke-width="1.6"/>' +
+      '<circle cx="100" cy="100" r="76" fill="none" stroke="rgba(214,174,102,0.28)" stroke-width="1"/>' +
+      '<circle cx="100" cy="100" r="61" fill="none" stroke="rgba(122,225,195,0.34)" stroke-width="1.2" stroke-dasharray="4 4"/>' +
+      items +
+      '</svg>'
+    );
+  }
+
+  function buildCompassMidSvg() {
+    var els = [
+      { name: "金", color: "#f6df98" },
+      { name: "水", color: "#7cc8ff" },
+      { name: "木", color: "#7de8c2" },
+      { name: "火", color: "#ff957e" },
+      { name: "土", color: "#dfb072" }
+    ];
+    var nodes = "";
+    for (var i = 0; i < 5; i++) {
+      var a = (i * 72) * Math.PI / 180;
+      var x = 100 + 78 * Math.sin(a);
+      var y = 100 - 78 * Math.cos(a);
+      nodes +=
+        '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="10.5" fill="rgba(16,20,22,0.88)" stroke="' + els[i].color + '" stroke-width="1.3"/>' +
+        '<text x="' + x.toFixed(1) + '" y="' + (y + 0.5).toFixed(1) + '" text-anchor="middle" dominant-baseline="middle" fill="' + els[i].color + '" font-size="9.5" font-weight="800" font-family="PingFang SC,sans-serif">' + els[i].name + '</text>';
+    }
+    return (
+      '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">' +
+      '<circle cx="100" cy="100" r="78" fill="none" stroke="rgba(122,225,195,0.45)" stroke-width="1.4" stroke-dasharray="6 4"/>' +
+      '<circle cx="100" cy="100" r="64" fill="rgba(18,26,26,0.36)" stroke="rgba(214,174,102,0.32)" stroke-width="1"/>' +
+      nodes +
+      '</svg>'
+    );
+  }
+
+  function buildCompassCoreSvg() {
+    return (
+      '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs>' +
+      '<radialGradient id="mhPearl" cx="35%" cy="28%" r="72%">' +
+      '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.48"/>' +
+      '<stop offset="45%" stop-color="#ffffff" stop-opacity="0.06"/>' +
+      '<stop offset="100%" stop-color="#000000" stop-opacity="0.34"/>' +
+      '</radialGradient>' +
+      '</defs>' +
+      '<circle cx="50" cy="50" r="46" fill="#181920" stroke="#e4c278" stroke-width="2.2"/>' +
+      '<path d="M 50 4 A 46 46 0 0 1 50 96 A 23 23 0 0 1 50 50 A 23 23 0 0 0 50 4 Z" fill="#f3f1ea"/>' +
+      '<circle cx="50" cy="27" r="7" fill="#181920"/>' +
+      '<circle cx="50" cy="73" r="7" fill="#f3f1ea"/>' +
+      '<circle cx="50" cy="50" r="46" fill="url(#mhPearl)"/>' +
+      '</svg>'
+    );
+  }
+
+  function applyMeihuaTransforms() {
+    var compass = document.getElementById("mhCompass");
+    var outer = document.getElementById("mhOuterRing");
+    var mid = document.getElementById("mhMidRing");
+    var core = document.getElementById("mhCoreTaiji");
+    if (compass) {
+      compass.style.transform = "rotateX(" + mhState.tiltX.toFixed(2) + "deg) rotateY(" + mhState.tiltY.toFixed(2) + "deg)";
+    }
+    if (outer) {
+      outer.style.transform = "translateZ(0px) rotateZ(" + mhState.outerDeg.toFixed(2) + "deg)";
+    }
+    if (mid) {
+      mid.style.transform = "translateZ(13px) rotateZ(" + mhState.midDeg.toFixed(2) + "deg)";
+    }
+    if (core) {
+      core.style.transform = "translateZ(26px) rotateZ(" + mhState.coreDeg.toFixed(2) + "deg)";
+    }
+  }
+
+  function startMeihuaLoop() {
+    if (mhState.rafId !== null) return;
+    mhState.lastTs = performance.now();
+    function tick(now) {
+      if (activeTab !== "meihua" || !overlay.classList.contains("open")) {
+        mhState.rafId = null;
+        return;
+      }
+      var dt = Math.min(0.05, Math.max(0.001, (now - mhState.lastTs) / 1000));
+      mhState.lastTs = now;
+
+      if (mhState.animMode === "idle") {
+        mhState.outerDeg = (mhState.outerDeg + dt * 9) % 360;
+        mhState.midDeg = (mhState.midDeg - dt * 15) % 360;
+        mhState.coreDeg = (mhState.coreDeg + dt * 20) % 360;
+        mhState.tiltX = 28 + Math.sin(now * 0.0009) * 3.5;
+        mhState.tiltY = Math.cos(now * 0.0007) * 4.5;
+        applyMeihuaTransforms();
+        mhState.rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      // 演易三阶段物理旋盘
+      var elapsed = now - mhState.spinStart;
+      var dur = mhState.spinDur;
+      var u = Math.min(1, elapsed / dur);
+      var sp = mhState.spinPending;
+      if (sp) {
+        var ease = 1 - Math.pow(1 - u, 3);
+        mhState.outerDeg = sp.oStart + sp.oDelta * ease;
+        mhState.midDeg = sp.mStart + sp.mDelta * ease;
+        mhState.coreDeg = sp.cStart + sp.cDelta * ease;
+        var pulse = Math.sin(u * Math.PI);
+        mhState.tiltX = 28 + pulse * 10;
+        mhState.tiltY = Math.sin(u * Math.PI * 2) * 8 * (1 - u);
+        applyMeihuaTransforms();
+
+        if (!sp.midWave && u >= 0.48) {
+          sp.midWave = true;
+          var stageEl = document.getElementById("mhStage");
+          if (stageEl && bridge.emitRipple) {
+            var sr = stageEl.getBoundingClientRect();
+            bridge.emitRipple(sr.left + sr.width / 2, sr.top + sr.height / 2, "122,225,195", 32, 128, 0.56, 0.45, 2.2, 0);
+          }
+        }
+      }
+
+      if (u >= 1) {
+        var finished = sp ? sp.result : null;
+        mhState.spinPending = null;
+        mhState.animMode = "idle";
+        mhState.busy = false;
+        var mhStage = document.getElementById("mhStage");
+        if (mhStage) mhStage.classList.remove("is-spinning");
+        var btn = document.getElementById("mhCastBtn");
+        if (btn) btn.disabled = false;
+
+        if (finished) {
+          mhState.result = finished;
+          mhState.upperId = finished.mainHex.upper.id;
+          mhState.lowerId = finished.mainHex.lower.id;
+          var outerRing = document.getElementById("mhOuterRing");
+          if (outerRing) outerRing.innerHTML = buildCompassOuterSvg(mhState.upperId, mhState.lowerId);
+          var tag = document.getElementById("mhResultTag");
+          if (tag) {
+            tag.classList.remove("empty");
+            tag.textContent = finished.mainHex.hex.symbol + " " + finished.mainHex.hex.name + " → " + finished.chgHex.hex.short;
+          }
+          var resMount = document.getElementById("mhResultMount");
+          if (resMount) resMount.innerHTML = buildMeihuaResultHtml(finished);
+
+          bridge.triggerHaptic("heads");
+          var stEl = document.getElementById("mhStage");
+          if (stEl && bridge.emitOracleBurst) {
+            var r2 = stEl.getBoundingClientRect();
+            bridge.emitOracleBurst(r2.left + r2.width / 2, r2.top + r2.height / 2, 92, "jade");
+          }
+          var card = document.getElementById("mhResultCard");
+          if (card && card.scrollIntoView) {
+            setTimeout(function () { card.scrollIntoView({ behavior: "smooth", block: "start" }); }, 140);
+          }
+        }
+      }
+      mhState.rafId = requestAnimationFrame(tick);
+    }
+    mhState.rafId = requestAnimationFrame(tick);
   }
 
   function renderMeihua() {
@@ -1226,20 +1528,15 @@
       inputPanel =
         '<div class="mh-time-info">当前公历：<b>' + now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
         String(now.getHours()).padStart(2, "0") + ':' + String(now.getMinutes()).padStart(2, "0") + '</b><br>' +
-        '时辰：<b>' + getShichenName(shichen) + '时（' + shichen + '）</b> · 点击下方「演易起卦」按月+日+时辰演卦</div>';
+        '时辰：<b>' + getShichenName(shichen) + '时（' + shichen + '）</b> · 点击下方「演易起卦」按年支+月+日+时辰演卦</div>';
     } else {
       inputPanel =
         '<div style="margin-top:8px"><input class="o-input" id="mhText" type="text" maxlength="60" placeholder="输入任意一词一句（如：风和日丽）" value="' + escHtml(mhState.text) + '"></div>';
     }
 
-    // 生成八方卦符
-    var triOrder = [1, 2, 3, 4, 8, 7, 6, 5];
-    var triHtml = "";
-    for (var i = 0; i < 8; i++) {
-      var deg = i * 45;
-      var t = data.TRIGRAMS[triOrder[i]];
-      triHtml += '<span class="mh-trigram-pt" style="transform:rotate(' + deg + 'deg) translate(0,-76px) translate(-50%,-50%)">' + t.symbol + '</span>';
-    }
+    var tagText = mhState.result
+      ? (mhState.result.mainHex.hex.symbol + " " + mhState.result.mainHex.hex.name + " → " + mhState.result.chgHex.hex.short)
+      : "点击罗盘或「演易起卦」推演";
 
     body.innerHTML =
       '<div class="oracle-hero">' +
@@ -1252,24 +1549,33 @@
       '    <button class="mh-mode-btn' + (mhState.mode === "time" ? " active" : "") + '" data-mh="time" type="button">时间起卦</button>' +
       '    <button class="mh-mode-btn' + (mhState.mode === "text" ? " active" : "") + '" data-mh="text" type="button">文字起卦</button>' +
       '  </div>' +
-      '  <input class="o-input" id="mhQuestion" type="text" maxlength="80" placeholder="输入所占之事（选填）" value="' + escHtml(mhState.question) + '">' +
+      '  <input class="o-input" id="mhQuestion" type="text" maxlength="80" placeholder="输入所占之事，如：选A公司还是B公司？（选填）" value="' + escHtml(mhState.question) + '">' +
       inputPanel +
       '  <div class="o-btn-row">' +
       '    <button class="o-btn o-btn-jade" id="mhCastBtn" type="button">演易起卦</button>' +
       (mhState.mode === "number" ? '<button class="o-btn o-btn-ghost" id="mhRandBtn" type="button">随机采数</button>' : '') +
       '  </div>' +
       '</div>' +
-      '<div class="o-card mh-stage">' +
+      '<div class="o-card mh-stage" id="mhStage" title="点击演易起卦">' +
+      '  <div class="mh-aura"></div>' +
+      '  <div class="mh-compass-shadow"></div>' +
       '  <div class="mh-compass-3d" id="mhCompass">' +
-      '    <div class="mh-ring-outer">' + triHtml + '</div>' +
-      '    <div class="mh-ring-inner"><div class="mh-taiji"></div></div>' +
+      '    <div class="mh-layer mh-layer-base">' + buildCompassBaseSvg() + '</div>' +
+      '    <div class="mh-layer mh-ring-outer" id="mhOuterRing">' + buildCompassOuterSvg(mhState.upperId, mhState.lowerId) + '</div>' +
+      '    <div class="mh-layer mh-ring-mid" id="mhMidRing">' + buildCompassMidSvg() + '</div>' +
+      '    <div class="mh-layer mh-core-taiji" id="mhCoreTaiji">' + buildCompassCoreSvg() + '</div>' +
       '  </div>' +
+      '  <div class="mh-result-tag' + (mhState.result ? "" : " empty") + '" id="mhResultTag">' + tagText + '</div>' +
       '</div>' +
-      (mhState.result ? buildMeihuaResultHtml(mhState.result) : "");
+      '<div id="mhResultMount">' + (mhState.result ? buildMeihuaResultHtml(mhState.result) : "") + '</div>';
+
+    applyMeihuaTransforms();
+    startMeihuaLoop();
 
     var modeBtns = body.querySelectorAll(".mh-mode-btn");
     for (var j = 0; j < modeBtns.length; j++) {
       modeBtns[j].addEventListener("click", function () {
+        cancelMeihuaAnim();
         mhState.mode = this.getAttribute("data-mh");
         renderMeihua();
       });
@@ -1298,6 +1604,7 @@
     }
 
     document.getElementById("mhCastBtn").addEventListener("click", castMeihua);
+    document.getElementById("mhStage").addEventListener("click", castMeihua);
   }
 
   function mod1(n, base) {
@@ -1327,6 +1634,10 @@
         b = (rb[1] % 99) + 1;
         mhState.n1 = String(a);
         mhState.n2 = String(b);
+        var n1In = document.getElementById("mhN1");
+        var n2In = document.getElementById("mhN2");
+        if (n1In) n1In.value = mhState.n1;
+        if (n2In) n2In.value = mhState.n2;
       }
       var c = parseInt(mhState.n3, 10);
       upperId = mod1(a, 8);
@@ -1369,6 +1680,8 @@
     var tiIsUpper = movingIdx < 3;
     var ti = tiIsUpper ? mainHex.upper : mainHex.lower;
     var yong = tiIsUpper ? mainHex.lower : mainHex.upper;
+    var mutLowerRel = data.getElementRelation(ti.element, mutHex.lower.element);
+    var mutUpperRel = data.getElementRelation(ti.element, mutHex.upper.element);
     var mutYong = tiIsUpper ? mutHex.lower : mutHex.upper;
     var chgYong = tiIsUpper ? chgHex.lower : chgHex.upper;
 
@@ -1376,19 +1689,31 @@
     var relMut = data.getElementRelation(ti.element, mutYong.element);
     var relChg = data.getElementRelation(ti.element, chgYong.element);
 
-    var compass = document.getElementById("mhCompass");
+    var stageEl = document.getElementById("mhStage");
     var btn = document.getElementById("mhCastBtn");
     if (btn) btn.disabled = true;
-    if (compass) {
-      compass.classList.remove("spinning");
-      void compass.offsetWidth;
-      compass.classList.add("spinning");
+    if (stageEl) stageEl.classList.add("is-spinning");
+    var tag = document.getElementById("mhResultTag");
+    if (tag) {
+      tag.classList.add("empty");
+      tag.textContent = "乾坤运转，演卦中…";
     }
+
     playGuqinChime();
     bridge.triggerHaptic("tap");
 
-    setTimeout(function () {
-      mhState.result = {
+    mhState.animMode = "spinning";
+    mhState.spinStart = performance.now();
+    mhState.spinDur = 1480;
+    mhState.spinPending = {
+      oStart: mhState.outerDeg,
+      mStart: mhState.midDeg,
+      cStart: mhState.coreDeg,
+      oDelta: 720 + Math.random() * 90,
+      mDelta: -(900 + Math.random() * 120),
+      cDelta: 1080,
+      midWave: false,
+      result: {
         basis: basis,
         question: mhState.question.trim(),
         mainHex: mainHex,
@@ -1399,19 +1724,18 @@
         yong: yong,
         relMain: relMain,
         relMut: relMut,
+        relLowerMut: mutLowerRel,
+        relUpperMut: mutUpperRel,
         relChg: relChg
-      };
-      mhState.busy = false;
-      renderMeihua();
-      bridge.triggerHaptic("heads");
-      var card = document.getElementById("mhResultCard");
-      if (card && card.scrollIntoView) {
-        setTimeout(function () { card.scrollIntoView({ behavior: "smooth", block: "start" }); }, 100);
       }
-    }, 1250);
+    };
+    startMeihuaLoop();
   }
 
   function buildMeihuaResultHtml(r) {
+    if (window.OracleEngine && window.OracleEngine.buildMeihuaReading) {
+      return window.OracleEngine.buildMeihuaReading(r);
+    }
     var qTag = r.question ? '<div class="o-question-tag">所问：' + escHtml(r.question) + '</div>' : "";
     return (
       '<div class="o-card o-result-card" id="mhResultCard">' +
@@ -1420,21 +1744,8 @@
       '    <div class="o-res-title">' + r.mainHex.hex.symbol + ' ' + r.mainHex.hex.name + ' → ' + r.chgHex.hex.short + '</div>' +
       '    <span class="o-level ' + levelClass(r.relChg.level) + '">' + r.relChg.badge + '</span>' +
       '  </div>' +
-      '  <div class="o-tiyong">' +
-      '    <span>体卦：<b>' + r.ti.name + '（' + r.ti.element + '）</b></span>' +
-      '    <span>·</span>' +
-      '    <span>用卦：<b>' + r.yong.name + '（' + r.yong.element + '）</b></span>' +
-      '    <span class="badge">' + r.relMain.type + ' → ' + r.relMut.type + ' → ' + r.relChg.type + '</span>' +
-      '  </div>' +
       hexTrioHtml(r.mainHex, r.mutHex, r.chgHex, 1) +
-      '  <blockquote class="o-quote">起卦依据：' + r.basis + ' · 动爻：第 ' + (r.movingIdx + 1) + ' 爻（' + data.yaoName(r.movingIdx, r.mainHex.lines[r.movingIdx]) + '）<br>卦辞：' + r.mainHex.hex.judgement + '</blockquote>' +
-      '  <p class="o-summary"><b>体用总断：</b>当前' + r.relMain.summary + '过程偏向' + r.relMut.type + '，最终' + r.relChg.summary + '</p>' +
-      '  <div class="o-grid">' +
-      '    <div class="o-aspect"><b>事业 / 学业</b>' + r.mainHex.hex.career + '</div>' +
-      '    <div class="o-aspect"><b>感情 / 人际</b>' + r.mainHex.hex.love + '</div>' +
-      '    <div class="o-aspect"><b>财运 / 时机</b>' + r.mainHex.hex.wealth + '</div>' +
-      '    <div class="o-aspect"><b>综合建议</b>' + r.chgHex.hex.advice + '</div>' +
-      '  </div>' +
+      '  <blockquote class="o-quote">起卦依据：' + r.basis + '</blockquote>' +
       '</div>'
     );
   }
@@ -1451,6 +1762,13 @@
         "rotateZ(" + rz.toFixed(1) + "deg) " +
         "rotateX(" + rx.toFixed(1) + "deg) " +
         "rotateY(" + ry.toFixed(1) + "deg)";
+      if (z > 0.2 || Math.abs(ry) > 0.5) {
+        var rRad = Math.PI / 180;
+        var light = 0.76 + 0.30 * Math.abs(Math.cos(rx * rRad) * Math.cos(ry * rRad));
+        cupEl.style.filter = "brightness(" + light.toFixed(3) + ")";
+      } else {
+        cupEl.style.filter = "";
+      }
     }
     if (shadowEl) {
       var shScale = Math.max(0.45, 1 - z / 280);
@@ -1832,19 +2150,42 @@
     if (btn) btn.disabled = false;
 
     bridge.triggerHaptic(type === "sheng" ? "heads" : "tails");
-    if (tripleHit && bridge.emitBurst) {
-      bridge.emitBurst(window.innerWidth / 2, window.innerHeight * 0.36, 90, false);
+    var sbStage = document.getElementById("sbStage");
+    var cx = window.innerWidth / 2;
+    var cy = window.innerHeight * 0.36;
+    if (sbStage) {
+      var sr = sbStage.getBoundingClientRect();
+      cx = sr.left + sr.width / 2;
+      cy = sr.top + sr.height / 2;
     }
     if (tripleHit) {
-      sbState.streak = 0;
-      if (lampsMount) lampsMount.innerHTML = buildShengbeiLampsHtml();
+      playShengbeiCelebration();
+      if (bridge.emitOracleBurst) {
+        bridge.emitOracleBurst(cx, cy, 108, "crimson");
+        setTimeout(function () {
+          if (bridge.emitOracleBurst) bridge.emitOracleBurst(cx - 56, cy - 16, 76, "gold");
+        }, 180);
+        setTimeout(function () {
+          if (bridge.emitOracleBurst) bridge.emitOracleBurst(cx + 56, cy - 16, 76, "amber");
+        }, 340);
+      } else if (bridge.emitBurst) {
+        bridge.emitBurst(cx, cy, 90, false);
+      }
+    } else if (type === "sheng" && bridge.emitOracleBurst) {
+      bridge.emitOracleBurst(cx, cy, 80, "crimson");
     }
+    // 保留三盏金灯齐亮状态，等下一次掷筊开始时再归零
   }
 
   function tossShengbei() {
     if (sbState.busy) return;
     sbState.busy = true;
     primeAudio();
+    if (sbState.mode === "three" && sbState.streak >= 3) {
+      sbState.streak = 0;
+      var lm = document.getElementById("sbLampsMount");
+      if (lm) lm.innerHTML = buildShengbeiLampsHtml();
+    }
 
     var leftFlat = randBit() === 1;
     var rightFlat = randBit() === 1;
@@ -1872,9 +2213,16 @@
 
     function onCupHit(energy, bounceIdx, plan) {
       playWoodHit(energy, plan.pitch * (1 + bounceIdx * 0.03), plan.pan);
-      if (bounceIdx === 0 && !firstTapHaptic) {
-        firstTapHaptic = true;
-        bridge.triggerHaptic("tap");
+      if (bounceIdx === 0) {
+        var targetCup = plan.isLeft ? cupL : cupR;
+        if (targetCup && bridge.emitImpactSpark) {
+          var tr = targetCup.getBoundingClientRect();
+          bridge.emitImpactSpark(tr.left + tr.width / 2, tr.top + tr.height * 0.72, "amber", 6);
+        }
+        if (!firstTapHaptic) {
+          firstTapHaptic = true;
+          bridge.triggerHaptic("tap");
+        }
       }
     }
 
@@ -1900,6 +2248,9 @@
   }
 
   function buildShengbeiResultHtml(r) {
+    if (window.OracleEngine && window.OracleEngine.buildShengbeiReading) {
+      return window.OracleEngine.buildShengbeiReading(r);
+    }
     var title, level, cls, mean, adv;
     if (r.type === "sheng") {
       title = r.tripleHit ? "三圣杯大吉！" : "圣杯（允杯）";

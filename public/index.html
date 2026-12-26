@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="preload" as="image" type="image/webp" href="./assets/heads.webp?v=3">
 <link rel="preload" as="image" type="image/webp" href="./assets/tails.webp?v=3">
-<link rel="stylesheet" href="./css/divination.css?v=4">
+<link rel="stylesheet" href="./css/divination.css?v=5">
 <style>
   :root{
     color-scheme:dark;
@@ -49,7 +49,7 @@
     inset:0;
     width:100%;
     height:100%;
-    z-index:15;
+    z-index:95;
     pointer-events:none;
   }
   .topbar{
@@ -240,7 +240,7 @@
   }
   .edge{
     position:absolute;
-    inset:1.5px;
+    inset:0.4px;
     border-radius:50%;
     pointer-events:none;
     backface-visibility:visible;
@@ -255,8 +255,8 @@
     background:radial-gradient(circle at 36% 28%,#f6d5b8 0%,#dc9e72 56%,#a5643d 100%);
     box-shadow:inset 0 0 0 1px rgba(255,228,198,0.22);
   }
-  .face.front{transform:translateZ(5px)}
-  .face.back{transform:rotateX(180deg) translateZ(5px)}
+  .face.front{transform:translateZ(5.5px)}
+  .face.back{transform:rotateX(180deg) translateZ(5.5px)}
   .face picture,.face img{
     width:100%;
     height:100%;
@@ -1369,14 +1369,19 @@
   } catch (err) {}
 
   var edgeSlices = [];
-  // Build 9 metallic edge slices between -4px and +4px so the coin has genuine 3D thickness
+  function makeCylindricalEdgeBg(darkHex, lightHex, alt) {
+    var a = alt ? lightHex : darkHex;
+    var b = alt ? darkHex : lightHex;
+    return "linear-gradient(90deg," + a + " 0%," + b + " 26%," + a + " 50%," + b + " 76%," + a + " 100%)";
+  }
+  // Build 11 metallic cylindrical-shaded edge slices between -5px and +5px for crisp 3D thickness
   (function buildCoinEdge() {
     var frag = document.createDocumentFragment();
     var backFace = coin.querySelector(".face.back");
-    for (var z = -4; z <= 4; z += 1) {
+    for (var z = -5; z <= 5; z += 1) {
       var slice = document.createElement("div");
       slice.className = "edge";
-      slice.style.background = (z % 2 === 0) ? "#9a6d58" : "#c89a82";
+      slice.style.background = makeCylindricalEdgeBg("#8a5d47", "#d8aa90", Math.abs(z) % 2 === 1);
       slice.style.transform = "translateZ(" + z + "px)";
       edgeSlices.push(slice);
       frag.appendChild(slice);
@@ -1706,8 +1711,8 @@
     backImg.setAttribute("alt", preset.backAlt);
 
     for (var i = 0; i < edgeSlices.length; i++) {
-      var z = i - 4;
-      edgeSlices[i].style.background = (z % 2 === 0) ? preset.edgeA : preset.edgeB;
+      var z = i - 5;
+      edgeSlices[i].style.background = makeCylindricalEdgeBg(preset.edgeA, preset.edgeB, Math.abs(z) % 2 === 1);
     }
 
     var faceEls = coin.querySelectorAll(".face");
@@ -2046,6 +2051,10 @@
     shell.style.transform = "translate3d(0," + yOffsetPx.toFixed(2) + "px,0) scale(" + scaleFactor.toFixed(4) + ")";
     coin.style.transform =
       "rotateX(" + angleX.toFixed(2) + "deg) rotateY(" + wobbleY.toFixed(2) + "deg) rotateZ(" + wobbleZ.toFixed(2) + "deg)";
+    var cosA = Math.abs(Math.cos((angleX * Math.PI) / 180));
+    var cosY = Math.abs(Math.cos((wobbleY * Math.PI) / 180));
+    var light = 0.78 + 0.26 * (cosA * cosY);
+    coin.style.filter = (Math.abs(yOffsetPx) < 0.05 && Math.abs(wobbleY) < 0.05) ? "" : ("brightness(" + light.toFixed(3) + ")");
   }
 
   function updateShadow(heightRatio, pressScale) {
@@ -2137,9 +2146,28 @@
       var k = 1 - pt.age / pt.life;
       fxCtx.globalAlpha = Math.max(0, k * k);
       fxCtx.fillStyle = pt.color;
-      fxCtx.beginPath();
-      fxCtx.arc(pt.x, pt.y, pt.size * (0.45 + 0.55 * k), 0, Math.PI * 2);
-      fxCtx.fill();
+      if (pt.shape === "spark") {
+        var rOuter = pt.size * (0.65 + 0.9 * k);
+        var rInner = rOuter * 0.28;
+        fxCtx.save();
+        fxCtx.translate(pt.x, pt.y);
+        fxCtx.rotate(pt.rot || 0);
+        fxCtx.beginPath();
+        for (var sp = 0; sp < 4; sp++) {
+          var a1 = (sp * Math.PI) / 2;
+          var a2 = a1 + Math.PI / 4;
+          if (sp === 0) fxCtx.moveTo(Math.cos(a1) * rOuter, Math.sin(a1) * rOuter);
+          else fxCtx.lineTo(Math.cos(a1) * rOuter, Math.sin(a1) * rOuter);
+          fxCtx.lineTo(Math.cos(a2) * rInner, Math.sin(a2) * rInner);
+        }
+        fxCtx.closePath();
+        fxCtx.fill();
+        fxCtx.restore();
+      } else {
+        fxCtx.beginPath();
+        fxCtx.arc(pt.x, pt.y, pt.size * (0.45 + 0.55 * k), 0, Math.PI * 2);
+        fxCtx.fill();
+      }
     }
     fxCtx.globalAlpha = 1;
 
@@ -2160,30 +2188,91 @@
     startFxLoop();
   }
 
+  var FX_THEMES = {
+    gold: { rgb: "232,193,108", colors: ["#fce8aa", "#e6b95c", "#c88d2c", "#ffffff"] },
+    jade: { rgb: "122,225,195", colors: ["#b6ffea", "#6fe6c4", "#e8c87a", "#ffffff"] },
+    crimson: { rgb: "232,96,74", colors: ["#ffb49f", "#ff7759", "#ffd884", "#ffffff"] },
+    amber: { rgb: "242,188,118", colors: ["#ffe6bc", "#e3b474", "#c97d4c", "#fff8ea"] }
+  };
+
+  function emitImpactSpark(x, y, themeName, count) {
+    if (reduceMotion || !fxCtx) return;
+    var th = FX_THEMES[themeName] || FX_THEMES.gold;
+    emitRipple(x, y, th.rgb, 10, 44, 0.36, 0.42, 1.8, 0);
+    var n = count || 8;
+    for (var i = 0; i < n; i++) {
+      var angle = (Math.PI * 2 * i) / n + ((cryptoUint32() / 0xffffffff) - 0.5) * 0.4;
+      var speed = 75 + (cryptoUint32() / 0xffffffff) * 145;
+      fxParticles.push({
+        x: x,
+        y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 48,
+        g: 320,
+        size: 2.1 + (cryptoUint32() / 0xffffffff) * 2.4,
+        color: th.colors[i % th.colors.length],
+        shape: (i % 2 === 0) ? "spark" : "dot",
+        rot: (cryptoUint32() / 0xffffffff) * Math.PI,
+        age: 0,
+        life: 0.34 + (cryptoUint32() / 0xffffffff) * 0.24
+      });
+    }
+    startFxLoop();
+  }
+
+  function emitOracleBurst(x, y, radius, themeName) {
+    if (reduceMotion || !fxCtx) return;
+    var th = FX_THEMES[themeName] || FX_THEMES.gold;
+    var rad = radius || 88;
+    emitRipple(x, y, th.rgb, rad * 0.38, rad * 1.48, 0.65, 0.58, 3.0, 0);
+    emitRipple(x, y, th.rgb, rad * 0.32, rad * 1.24, 0.52, 0.38, 1.8, 0.09);
+    var n = 34;
+    for (var i = 0; i < n; i++) {
+      var angle = (Math.PI * 2 * i) / n + ((cryptoUint32() / 0xffffffff) - 0.5) * 0.22;
+      var speed = 110 + (cryptoUint32() / 0xffffffff) * 240;
+      fxParticles.push({
+        x: x + Math.cos(angle) * rad * 0.25,
+        y: y + Math.sin(angle) * rad * 0.25,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 42,
+        g: 220,
+        size: 2.4 + (cryptoUint32() / 0xffffffff) * 3.1,
+        color: th.colors[i % th.colors.length],
+        shape: (i % 3 !== 2) ? "spark" : "dot",
+        rot: (cryptoUint32() / 0xffffffff) * Math.PI,
+        age: 0,
+        life: 0.58 + (cryptoUint32() / 0xffffffff) * 0.38
+      });
+    }
+    startFxLoop();
+  }
+
   function emitLandingBurst(x, y, coinRadius, isTails) {
     if (reduceMotion || !fxCtx) return;
     var rgb = isTails ? "122,225,195" : "91,142,223";
-    emitRipple(x, y, rgb, coinRadius * 0.85, coinRadius * 1.52, 0.58, 0.58, 2.8, 0);
-    emitRipple(x, y, rgb, coinRadius * 0.82, coinRadius * 1.32, 0.5, 0.36, 1.8, 0.08);
+    emitRipple(x, y, rgb, coinRadius * 0.85, coinRadius * 1.56, 0.62, 0.6, 2.8, 0);
+    emitRipple(x, y, rgb, coinRadius * 0.82, coinRadius * 1.34, 0.52, 0.38, 1.8, 0.08);
 
     var palette = isTails
       ? ["#7ae1c3", "#a9f9e1", "#e6c6a2", "#ffffff"]
       : ["#5b8edf", "#8cb8ff", "#e6c6a2", "#ffffff"];
-    var count = 26;
+    var count = 30;
     for (var i = 0; i < count; i++) {
       var angle = (Math.PI * 2 * i) / count + ((cryptoUint32() / 0xffffffff) - 0.5) * 0.24;
-      var speed = 135 + (cryptoUint32() / 0xffffffff) * 210;
+      var speed = 135 + (cryptoUint32() / 0xffffffff) * 225;
       var startR = coinRadius * (0.86 + (cryptoUint32() / 0xffffffff) * 0.14);
       fxParticles.push({
         x: x + Math.cos(angle) * startR,
         y: y + Math.sin(angle) * startR,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 30,
+        vy: Math.sin(angle) * speed - 34,
         g: 260,
-        size: 1.8 + (cryptoUint32() / 0xffffffff) * 2.6,
+        size: 2.0 + (cryptoUint32() / 0xffffffff) * 2.8,
         color: palette[i % palette.length],
+        shape: (i % 3 === 0) ? "spark" : "dot",
+        rot: (cryptoUint32() / 0xffffffff) * Math.PI,
         age: 0,
-        life: 0.5 + (cryptoUint32() / 0xffffffff) * 0.32
+        life: 0.52 + (cryptoUint32() / 0xffffffff) * 0.34
       });
     }
     startFxLoop();
@@ -2380,7 +2469,10 @@
         y = -bounceLift * bounceArc;
         heightRatio = bounceArc * 0.12;
         sc = 1 + 0.02 * bounceArc;
-        angle = targetAngle;
+        var wobDamp = Math.pow(1 - b, 1.8);
+        wobY = sign * Math.sin(b * Math.PI * 3.5) * 6.5 * wobDamp;
+        wobZ = sign * Math.cos(b * Math.PI * 3.5) * 4.5 * wobDamp;
+        angle = targetAngle + Math.sin(b * Math.PI * 2.5) * 4.5 * wobDamp;
       }
 
       applyPose(angle, wobY, wobZ, y, sc);
@@ -2932,6 +3024,9 @@
     },
     triggerHaptic: triggerHaptic,
     emitBurst: emitLandingBurst,
+    emitOracleBurst: emitOracleBurst,
+    emitImpactSpark: emitImpactSpark,
+    emitRipple: emitRipple,
     randBit: function () { return cryptoUint32() & 1; }
   };
 
@@ -2946,7 +3041,8 @@
 })();
 </script>
 <div id="oracleOverlay" class="oracle-overlay" aria-hidden="true"></div>
-<script src="./js/iching-data.js?v=1"></script>
-<script src="./js/divination.js?v=4"></script>
+<script src="./js/iching-data.js?v=2"></script>
+<script src="./js/oracle-engine.js?v=1"></script>
+<script src="./js/divination.js?v=5"></script>
 </body>
 </html>
