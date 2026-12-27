@@ -319,6 +319,46 @@
   height:100%;
   display:block;
 }
+.ly-glint{
+  position:absolute;
+  inset:4%;
+  border-radius:50%;
+  pointer-events:none;
+  opacity:0;
+  background:linear-gradient(var(--ly-gdeg,125deg),transparent 20%,rgba(255,246,210,0.52) var(--ly-gpos,50%),rgba(255,255,255,0.18) calc(var(--ly-gpos,50%) + 9%),transparent 78%);
+  -webkit-mask-image:radial-gradient(circle,transparent 25%,#000 27%,#000 69%,transparent 71%);
+  mask-image:radial-gradient(circle,transparent 25%,#000 27%,#000 69%,transparent 71%);
+  transition:opacity .12s linear;
+}
+.o-stage-seal{
+  position:absolute;
+  top:7px;
+  left:50%;
+  transform:translateX(-50%);
+  z-index:6;
+  padding:3px 12px;
+  border-radius:999px;
+  font-size:11.5px;
+  font-weight:800;
+  letter-spacing:0.4px;
+  white-space:nowrap;
+  pointer-events:none;
+  background:rgba(20,20,25,0.86);
+  border:1px solid rgba(214,174,102,0.42);
+  color:#f6dfa4;
+  box-shadow:0 6px 18px rgba(0,0,0,0.45);
+  animation:sealStamp .34s cubic-bezier(.18,1.55,.35,1);
+}
+.o-stage-seal.good{border-color:rgba(122,225,195,0.5);color:#a6f7de;background:rgba(14,24,22,0.88)}
+.o-stage-seal.crimson{border-color:rgba(242,102,80,0.58);color:#ffb3a3;background:rgba(28,14,13,0.90)}
+.o-stage-seal.mid{border-color:rgba(245,197,90,0.48);color:#fae09d;background:rgba(24,20,14,0.88)}
+.o-stage-seal.bad{border-color:rgba(160,175,205,0.38);color:#c2cfe8;background:rgba(18,20,26,0.88)}
+.o-stage-seal.hidden{display:none}
+@keyframes sealStamp{
+  0%{opacity:0;transform:translateX(-50%) translateY(-6px) scale(1.24)}
+  65%{opacity:1;transform:translateX(-50%) translateY(1px) scale(0.96)}
+  100%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+}
 .ly-coin-label{
   display:inline-flex;
   align-items:center;

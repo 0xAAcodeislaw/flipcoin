@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="preload" as="image" type="image/webp" href="./assets/heads.webp?v=3">
 <link rel="preload" as="image" type="image/webp" href="./assets/tails.webp?v=3">
-<link rel="stylesheet" href="./css/divination.css?v=6">
+<link rel="stylesheet" href="./css/divination.css?v=7">
 <style>
   :root{
     color-scheme:dark;
@@ -1478,6 +1478,31 @@
     return audioCtx;
   }
 
+  // 共享白噪声缓存（消除 60/120Hz rAF 撞击帧重复 createBuffer 与循环分配）
+  var sharedNoiseBuf = null;
+  var sharedNoiseRate = 0;
+  function getSharedNoiseBuffer(ctx) {
+    if (!ctx) return null;
+    if (!sharedNoiseBuf || sharedNoiseRate !== ctx.sampleRate) {
+      sharedNoiseRate = ctx.sampleRate;
+      var len = Math.floor(ctx.sampleRate * 0.08);
+      sharedNoiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var ch = sharedNoiseBuf.getChannelData(0);
+      for (var i = 0; i < len; i++) {
+        ch[i] = (cryptoUint32() / 0xffffffff) * 2 - 1;
+      }
+    }
+    return sharedNoiseBuf;
+  }
+
+  // 音频节点播放完毕后自动断开与 masterGain 的连接，彻底根治长会话 Web Audio 节点累积泄漏
+  function autoDisconnect(sourceNode, tailNode) {
+    if (!sourceNode || !tailNode) return;
+    sourceNode.onended = function () {
+      try { tailNode.disconnect(); } catch (err) {}
+    };
+  }
+
   function unlockAudio() {
     var ctx = initAudioGraph();
     if (!ctx) return;
@@ -1526,6 +1551,7 @@
       shimmerBus.gain.setValueAtTime(1, now);
       lfoGain.connect(shimmerBus.gain);
       shimmerBus.connect(dest);
+      autoDisconnect(lfo, shimmerBus);
       lfo.start(now);
       lfo.stop(now + 0.42);
 
@@ -1544,26 +1570,24 @@
         osc.stop(now + 0.42);
       }
 
-      // 25ms crisp thumb-flick transient
-      var sampleLen = Math.floor(ctx.sampleRate * 0.025);
-      var noiseBuf = ctx.createBuffer(1, sampleLen, ctx.sampleRate);
-      var ch = noiseBuf.getChannelData(0);
-      for (var j = 0; j < sampleLen; j++) {
-        ch[j] = ((cryptoUint32() / 0xffffffff) * 2 - 1) * (1 - j / sampleLen);
+      // 25ms crisp thumb-flick transient (reusing shared noise buffer, zero allocation)
+      var noiseBuf = getSharedNoiseBuffer(ctx);
+      if (noiseBuf) {
+        var src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        var filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = 2800;
+        filter.Q.value = 1.4;
+        var ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.45, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+        src.connect(filter);
+        filter.connect(ng);
+        ng.connect(dest);
+        autoDisconnect(src, ng);
+        src.start(now, 0, 0.026);
       }
-      var src = ctx.createBufferSource();
-      src.buffer = noiseBuf;
-      var filter = ctx.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.value = 2800;
-      filter.Q.value = 1.4;
-      var ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.45, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
-      src.connect(filter);
-      filter.connect(ng);
-      ng.connect(dest);
-      src.start(now);
     });
   }
 
@@ -1583,6 +1607,7 @@
       tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
       thump.connect(tg);
       tg.connect(dest);
+      autoDisconnect(thump, tg);
       thump.start(now);
       thump.stop(now + 0.07);
 
@@ -1600,16 +1625,20 @@
         g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
         osc.connect(g);
         g.connect(dest);
+        autoDisconnect(osc, g);
         osc.start(now);
         osc.stop(now + 0.13);
       }
     });
   }
 
-  function playRevealSound(isTails) {
+  function playRevealSound(isTails, isStreakMilestone) {
     withAudio(function (ctx, dest) {
       var now = ctx.currentTime;
       var notes = isTails ? [784.0, 987.8] : [1046.5, 1318.5];
+      if (isStreakMilestone) {
+        notes = isTails ? [784.0, 987.8, 1174.66] : [1046.5, 1318.5, 1567.98];
+      }
       for (var i = 0; i < notes.length; i++) {
         var t0 = now + i * 0.055;
         var osc = ctx.createOscillator();
@@ -1618,11 +1647,12 @@
         osc.frequency.setValueAtTime(notes[i], t0);
         g.gain.setValueAtTime(0.0001, t0);
         g.gain.linearRampToValueAtTime(0.24, t0 + 0.008);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
         osc.connect(g);
         g.connect(dest);
+        autoDisconnect(osc, g);
         osc.start(t0);
-        osc.stop(t0 + 0.23);
+        osc.stop(t0 + 0.25);
       }
     });
   }
@@ -1639,6 +1669,7 @@
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
       osc.connect(g);
       g.connect(dest);
+      autoDisconnect(osc, g);
       osc.start(now);
       osc.stop(now + 0.13);
     });
@@ -2063,15 +2094,19 @@
     shadow.style.opacity = op.toFixed(3);
   }
 
-  function updateGlint(angleX) {
+  function updateGlint(angleX, wobbleY) {
     var rad = (angleX * Math.PI) / 180;
-    var s = Math.abs(Math.sin(rad));
-    var fOp = s * 0.58;
-    var pos = 22 + ((Math.sin(rad) + 1) * 0.5) * 56;
+    var yRad = ((wobbleY || 0) * Math.PI) / 180;
+    var s = Math.min(1, Math.hypot(Math.sin(rad), Math.sin(yRad) * 0.85));
+    var fOp = s * 0.60;
+    var pos = 20 + ((Math.sin(rad) + 1) * 0.5) * 58;
+    var deg = 125 + Math.sin(yRad) * 42;
     glintFront.style.opacity = fOp.toFixed(3);
     glintBack.style.opacity = fOp.toFixed(3);
     glintFront.style.setProperty("--glint-pos", pos.toFixed(1) + "%");
     glintBack.style.setProperty("--glint-pos", pos.toFixed(1) + "%");
+    glintFront.style.setProperty("--glint-deg", deg.toFixed(1) + "deg");
+    glintBack.style.setProperty("--glint-deg", deg.toFixed(1) + "deg");
   }
 
   // Zero-idle-CPU FX canvas for ripple rings and landing particle burst
@@ -2122,10 +2157,18 @@
       var ease = 1 - Math.pow(1 - p, 3);
       var rad = rp.r0 + (rp.r1 - rp.r0) * ease;
       var alpha = (1 - p) * rp.alpha;
+      var coreW = Math.max(0.8, (1 - p) * rp.width);
+      // Soft outer bloom ring (zero slow shadowBlur!) + crisp inner core ring
+      fxCtx.beginPath();
+      fxCtx.arc(rp.x, rp.y, rad, 0, Math.PI * 2);
+      fxCtx.strokeStyle = "rgba(" + rp.rgb + "," + (alpha * 0.26).toFixed(3) + ")";
+      fxCtx.lineWidth = coreW * 3.2;
+      fxCtx.stroke();
+
       fxCtx.beginPath();
       fxCtx.arc(rp.x, rp.y, rad, 0, Math.PI * 2);
       fxCtx.strokeStyle = "rgba(" + rp.rgb + "," + alpha.toFixed(3) + ")";
-      fxCtx.lineWidth = Math.max(0.8, (1 - p) * rp.width);
+      fxCtx.lineWidth = coreW;
       fxCtx.stroke();
     }
 
@@ -2136,14 +2179,30 @@
         fxParticles.splice(j, 1);
         continue;
       }
+      var prevX = pt.x;
+      var prevY = pt.y;
       pt.vx *= Math.pow(0.28, dt);
       pt.vy = pt.vy * Math.pow(0.28, dt) + pt.g * dt;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
+      if (pt.spin) pt.rot = (pt.rot || 0) + pt.spin * dt;
       var k = 1 - pt.age / pt.life;
       fxCtx.globalAlpha = Math.max(0, k * k);
       fxCtx.fillStyle = pt.color;
+
+      // Luminous velocity streak tail for hot metallic sparks
       if (pt.shape === "spark") {
+        var tailX = prevX - pt.vx * 0.018;
+        var tailY = prevY - pt.vy * 0.018;
+        fxCtx.beginPath();
+        fxCtx.strokeStyle = pt.color;
+        fxCtx.globalAlpha = Math.max(0, k * k * 0.42);
+        fxCtx.lineWidth = Math.max(0.8, pt.size * 0.48 * k);
+        fxCtx.lineCap = "round";
+        fxCtx.moveTo(tailX, tailY);
+        fxCtx.lineTo(pt.x, pt.y);
+        fxCtx.stroke();
+        fxCtx.globalAlpha = Math.max(0, k * k);
         var rOuter = pt.size * (0.65 + 0.9 * k);
         var rInner = rOuter * 0.28;
         fxCtx.save();
@@ -2210,6 +2269,7 @@
         color: th.colors[i % th.colors.length],
         shape: (i % 2 === 0) ? "spark" : "dot",
         rot: (cryptoUint32() / 0xffffffff) * Math.PI,
+        spin: ((cryptoUint32() / 0xffffffff) - 0.5) * 9,
         age: 0,
         life: 0.34 + (cryptoUint32() / 0xffffffff) * 0.24
       });
@@ -2237,6 +2297,7 @@
         color: th.colors[i % th.colors.length],
         shape: (i % 3 !== 2) ? "spark" : "dot",
         rot: (cryptoUint32() / 0xffffffff) * Math.PI,
+        spin: ((cryptoUint32() / 0xffffffff) - 0.5) * 8,
         age: 0,
         life: 0.58 + (cryptoUint32() / 0xffffffff) * 0.38
       });
@@ -2268,6 +2329,7 @@
         color: palette[i % palette.length],
         shape: (i % 3 === 0) ? "spark" : "dot",
         rot: (cryptoUint32() / 0xffffffff) * Math.PI,
+        spin: ((cryptoUint32() / 0xffffffff) - 0.5) * 8,
         age: 0,
         life: 0.52 + (cryptoUint32() / 0xffffffff) * 0.34
       });
@@ -2308,9 +2370,17 @@
       .finally(function () { clearTimeout(timer); });
   }
 
+  var hoverResetTimer = null;
+
   function flip(boost) {
     if (busy) return;
     unlockAudio();
+    if (hoverResetTimer) {
+      clearTimeout(hoverResetTimer);
+      hoverResetTimer = null;
+    }
+    coin.style.transition = "";
+    shell.style.transition = "";
     busy = true;
     wrap.classList.add("busy");
     shadow.classList.remove("idle");
@@ -2474,7 +2544,7 @@
 
       applyPose(angle, wobY, wobZ, y, sc);
       updateShadow(heightRatio, sc);
-      updateGlint(angle);
+      updateGlint(angle, wobY);
 
       if (t < 1) {
         requestAnimationFrame(frame);
@@ -2540,10 +2610,14 @@
       renderStats();
       renderResultHeader(true);
       bumpNumber(isTails ? tailsEl : headsEl);
-      playRevealSound(isTails);
+      var isMilestone = state.streak >= 3;
+      playRevealSound(isTails, isMilestone);
       triggerHaptic(sideName);
       var landCenter = getCoinCenter();
       emitLandingBurst(landCenter.x, landCenter.y, landCenter.r, isTails);
+      if (isMilestone) {
+        emitOracleBurst(landCenter.x, landCenter.y, landCenter.r * 1.08, "gold");
+      }
       shadow.classList.add("idle");
       wrap.classList.remove("busy");
       busy = false;
@@ -2740,11 +2814,26 @@
   window.addEventListener("touchstart", unlockAudio, { passive: true });
   window.addEventListener("keydown", unlockAudio, { passive: true });
 
-  // Desktop 3D magnetic tilt + live metallic glint
+  // Desktop 3D magnetic tilt + live metallic glint + zero-latency pointer-down dip
   var canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  wrap.addEventListener("pointerdown", function () {
+    if (busy) return;
+    shell.style.transition = "transform 75ms ease-out";
+    shell.style.transform = "translate3d(0,3px,0) scale(0.968)";
+  }, { passive: true });
+  window.addEventListener("pointerup", function () {
+    if (busy) return;
+    shell.style.transition = "transform 120ms ease-out";
+    shell.style.transform = "translate3d(0,0,0) scale(1)";
+  }, { passive: true });
+
   if (canHover && !reduceMotion) {
     wrap.addEventListener("pointermove", function (e) {
       if (busy) return;
+      if (hoverResetTimer) {
+        clearTimeout(hoverResetTimer);
+        hoverResetTimer = null;
+      }
       var r = wrap.getBoundingClientRect();
       var nx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
       var ny = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
@@ -2763,11 +2852,17 @@
     });
     wrap.addEventListener("pointerleave", function () {
       if (busy) return;
+      shell.style.transition = "transform 120ms ease-out";
+      shell.style.transform = "translate3d(0,0,0) scale(1)";
       coin.style.transition = "transform 360ms cubic-bezier(.2,.8,.2,1)";
       coin.style.transform = "rotateX(" + currentAngle + "deg)";
       glintFront.style.opacity = "0";
       glintBack.style.opacity = "0";
-      setTimeout(function () { if (!busy) coin.style.transition = ""; }, 370);
+      if (hoverResetTimer) clearTimeout(hoverResetTimer);
+      hoverResetTimer = setTimeout(function () {
+        hoverResetTimer = null;
+        if (!busy) coin.style.transition = "";
+      }, 370);
     });
   }
 
@@ -3011,7 +3106,28 @@
     renderResultHeader(false);
   });
 
-  // Bridge for divination modules (reuses audio graph, haptics, FX burst, and CSPRNG)
+  // 无偏物理熵+硬件CSPRNG融合比特提取：在交互熵池模式下将实时手部轨迹/时间微抖动经 FNV-1a 雪崩白化后与 CSPRNG 异或（严格保持 50/50 无偏性）
+  function nextUnbiasedBit() {
+    var hw = cryptoUint32();
+    if (state.rngMode === "human" && humanPool.length > 0) {
+      var h = 0x811c9dc5;
+      var start = Math.max(0, humanPool.length - 16);
+      for (var i = start; i < humanPool.length; i++) {
+        var s = humanPool[i];
+        var mix = ((s[0] * 100) | 0) ^ (((s[1] * 100) | 0) << 7) ^ ((s[2] * 1000) | 0);
+        h ^= mix;
+        h = Math.imul(h, 0x01000193);
+      }
+      var jitterUs = ((typeof performance !== "undefined" ? performance.now() : Date.now()) * 1000) | 0;
+      h ^= jitterUs;
+      h = Math.imul(h, 0x01000193);
+      h ^= h >>> 16;
+      return ((hw ^ h) >>> 0) & 1;
+    }
+    return hw & 1;
+  }
+
+  // Bridge for divination modules (reuses audio graph, shared noise buffer, autoDisconnect, haptics, FX burst, and fused RNG)
   window.__flipcoinBridge = {
     isMuted: function () { return state.muted; },
     primeAudio: unlockAudio,
@@ -3019,12 +3135,14 @@
       var ctx = initAudioGraph();
       return ctx && masterGain ? { ctx: ctx, dest: masterGain } : null;
     },
+    getNoiseBuffer: getSharedNoiseBuffer,
+    autoDisconnect: autoDisconnect,
     triggerHaptic: triggerHaptic,
     emitBurst: emitLandingBurst,
     emitOracleBurst: emitOracleBurst,
     emitImpactSpark: emitImpactSpark,
     emitRipple: emitRipple,
-    randBit: function () { return cryptoUint32() & 1; }
+    randBit: nextUnbiasedBit
   };
 
   // Initial render
@@ -3040,6 +3158,6 @@
 <div id="oracleOverlay" class="oracle-overlay" aria-hidden="true"></div>
 <script src="./js/iching-data.js?v=2"></script>
 <script src="./js/oracle-engine.js?v=1"></script>
-<script src="./js/divination.js?v=6"></script>
+<script src="./js/divination.js?v=7"></script>
 </body>
 </html>

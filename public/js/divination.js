@@ -66,6 +66,31 @@
     }
   }
 
+  var fallbackNoiseBuf = null;
+  var fallbackNoiseRate = 0;
+  function getNoise(ctx) {
+    if (bridge.getNoiseBuffer) return bridge.getNoiseBuffer(ctx);
+    if (!fallbackNoiseBuf || fallbackNoiseRate !== ctx.sampleRate) {
+      fallbackNoiseRate = ctx.sampleRate;
+      var len = Math.floor(ctx.sampleRate * 0.08);
+      fallbackNoiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var ch = fallbackNoiseBuf.getChannelData(0);
+      for (var i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+    }
+    return fallbackNoiseBuf;
+  }
+
+  function cleanNode(src, tail) {
+    if (!src || !tail) return;
+    if (bridge.autoDisconnect) {
+      bridge.autoDisconnect(src, tail);
+      return;
+    }
+    src.onended = function () {
+      try { tail.disconnect(); } catch (err) {}
+    };
+  }
+
   function makePannedOut(ctx, dest, pan) {
     if (ctx.createStereoPanner) {
       try {
@@ -78,6 +103,28 @@
     return dest;
   }
 
+  // 梅花罗盘 45° 卦格棘轮清脆刻度声（随转速动态调节音高与音量）
+  function playCompassTick(speedNorm) {
+    var s = Math.max(0.15, Math.min(1, speedNorm == null ? 0.6 : speedNorm));
+    playAudio(function (ctx, dest) {
+      var t0 = ctx.currentTime;
+      var osc = ctx.createOscillator();
+      var g = ctx.createGain();
+      osc.type = "triangle";
+      var f = 1680 + s * 620;
+      osc.frequency.setValueAtTime(f, t0);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.72, t0 + 0.022);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.045 + s * 0.075, t0 + 0.0015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.026);
+      osc.connect(g);
+      g.connect(dest);
+      cleanNode(osc, g);
+      osc.start(t0);
+      osc.stop(t0 + 0.03);
+    });
+  }
+
   // 合掌摇钱：铜钱互相磕碰的短脆金属声
   function playCopperShake(pan, pitch, amp) {
     var p = pitch == null ? 1.0 : pitch;
@@ -85,6 +132,7 @@
     playAudio(function (ctx, dest) {
       var t0 = ctx.currentTime;
       var out = makePannedOut(ctx, dest, pan);
+      var lastOsc = null;
 
       [2350, 3740, 5620].forEach(function (base, i) {
         var osc = ctx.createOscillator();
@@ -98,32 +146,33 @@
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.048 - i * 0.008);
         osc.connect(g);
         g.connect(out);
+        if (out === dest) cleanNode(osc, g);
+        if (i === 0) lastOsc = osc;
         osc.start(t0);
         osc.stop(t0 + 0.055);
       });
 
-      var len = Math.floor(ctx.sampleRate * 0.01);
-      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      var ch = buf.getChannelData(0);
-      for (var k = 0; k < len; k++) {
-        ch[k] = (Math.random() * 2 - 1) * (1 - k / len);
+      var buf = getNoise(ctx);
+      if (buf) {
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        var hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 4800 * Math.min(1.2, Math.max(0.85, p));
+        var ng = ctx.createGain();
+        ng.gain.setValueAtTime(Math.max(0.001, a * 0.42), t0);
+        ng.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.01);
+        src.connect(hp);
+        hp.connect(ng);
+        ng.connect(out);
+        if (out === dest) cleanNode(src, ng);
+        src.start(t0, 0, 0.012);
       }
-      var src = ctx.createBufferSource();
-      src.buffer = buf;
-      var hp = ctx.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.value = 4800 * Math.min(1.2, Math.max(0.85, p));
-      var ng = ctx.createGain();
-      ng.gain.setValueAtTime(Math.max(0.001, a * 0.42), t0);
-      ng.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.01);
-      src.connect(hp);
-      hp.connect(ng);
-      ng.connect(out);
-      src.start(t0);
+      if (out !== dest && lastOsc) cleanNode(lastOsc, out);
     });
   }
 
-  // 古铜钱落地撞击/边缘进动微响（非谐波青铜模态泛音 + 微失谐拍频 + 立体声声像）
+  // 古铜钱落地撞击/边缘进动微响（非谐波青铜模态泛音 + 微失谐拍频 + 立体声声像 + 自动回收）
   function playCopperHit(energy, baseFreq, pan, isRimTick) {
     var e = Math.max(0.03, Math.min(1, energy == null ? 0.55 : energy));
     var f0 = baseFreq == null ? 2440 : baseFreq;
@@ -131,6 +180,7 @@
     playAudio(function (ctx, dest) {
       var t0 = ctx.currentTime;
       var out = makePannedOut(ctx, dest, pan);
+      var longestOsc = null;
 
       var ratios = [1.0, 1.59, 2.14, 2.92, 3.84];
       var weights = [0.42, 0.28, 0.18, 0.12, 0.07];
@@ -149,11 +199,12 @@
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + modeDur);
         osc.connect(g);
         g.connect(out);
+        if (out === dest) cleanNode(osc, g);
+        if (i === 0) longestOsc = osc;
         osc.start(t0);
-        osc.stop(t0 + modeDur + 0.01);
+        osc.stop(t0 + modeDur + 0.012);
       });
 
-      // 主峰微失谐拍频，模拟真实古铜铸钱的余韵闪烁
       if (!isRimTick) {
         var detuneOsc = ctx.createOscillator();
         var dg = ctx.createGain();
@@ -164,30 +215,29 @@
         dg.gain.exponentialRampToValueAtTime(0.0001, t0 + ringDur * 0.92);
         detuneOsc.connect(dg);
         dg.connect(out);
+        if (out === dest) cleanNode(detuneOsc, dg);
         detuneOsc.start(t0);
-        detuneOsc.stop(t0 + ringDur);
+        detuneOsc.stop(t0 + ringDur + 0.01);
       }
 
-      // 尖锐高频金属瞬态敲击噪点
-      var len = Math.floor(ctx.sampleRate * 0.01);
-      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      var ch = buf.getChannelData(0);
-      for (var k = 0; k < len; k++) {
-        ch[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / len, 1.4);
+      var buf = getNoise(ctx);
+      if (buf) {
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        var bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 5200;
+        bp.Q.value = 1.8;
+        var ng = ctx.createGain();
+        ng.gain.setValueAtTime(Math.max(0.001, e * (isRimTick ? 0.24 : 0.42)), t0);
+        ng.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.01);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(out);
+        if (out === dest) cleanNode(src, ng);
+        src.start(t0, 0, 0.012);
       }
-      var src = ctx.createBufferSource();
-      src.buffer = buf;
-      var bp = ctx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = 5200;
-      bp.Q.value = 1.8;
-      var ng = ctx.createGain();
-      ng.gain.setValueAtTime(Math.max(0.001, e * (isRimTick ? 0.24 : 0.42)), t0);
-      ng.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.01);
-      src.connect(bp);
-      bp.connect(ng);
-      ng.connect(out);
-      src.start(t0);
+      if (out !== dest && longestOsc) cleanNode(longestOsc, out);
     });
   }
 
@@ -220,6 +270,7 @@
         g.gain.linearRampToValueAtTime(0.20, t0 + 0.012);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.15);
         g.connect(dest);
+        cleanNode(osc, g);
         osc.start(t0);
         osc2.start(t0);
         osc3.start(t0);
@@ -247,6 +298,7 @@
           g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.25 - k * 0.2);
           osc.connect(g);
           g.connect(dest);
+          cleanNode(osc, g);
           osc.start(t0);
           osc.stop(t0 + 1.3);
         });
@@ -271,6 +323,7 @@
           g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.85 - k * 0.35);
           osc.connect(g);
           g.connect(dest);
+          cleanNode(osc, g);
           osc.start(t0);
           osc.stop(t0 + 1.9);
         });
@@ -294,38 +347,38 @@
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.036);
         osc.connect(g);
         g.connect(dest);
+        cleanNode(osc, g);
         osc.start(t0);
         osc.stop(t0 + 0.04);
       });
-      var len = Math.floor(ctx.sampleRate * 0.014);
-      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      var ch = buf.getChannelData(0);
-      for (var k = 0; k < len; k++) {
-        ch[k] = (Math.random() * 2 - 1) * (1 - k / len);
+      var buf = getNoise(ctx);
+      if (buf) {
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        var bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1120;
+        bp.Q.value = 2.0;
+        var ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.14, t0);
+        ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.015);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(dest);
+        cleanNode(src, ng);
+        src.start(t0, 0, 0.016);
       }
-      var src = ctx.createBufferSource();
-      src.buffer = buf;
-      var bp = ctx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = 1120;
-      bp.Q.value = 2.0;
-      var ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.11, t0);
-      ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.015);
-      src.connect(bp);
-      bp.connect(ng);
-      ng.connect(dest);
-      src.start(t0);
     });
   }
 
-  // 投圣杯：物理撞击帧实时触发硬木咔哒声（支持能量衰减与左右声像）
+  // 投圣杯：物理撞击帧实时触发硬木咔哒声（共享噪声缓冲 + 自动断开节点）
   function playWoodHit(energy, pitch, pan) {
     var e = Math.max(0.03, Math.min(1, energy == null ? 0.5 : energy));
     var p = pitch == null ? 1.0 : pitch;
     playAudio(function (ctx, dest) {
       var t0 = ctx.currentTime;
       var out = makePannedOut(ctx, dest, pan);
+      var firstOsc = null;
 
       [560, 1060, 1840].forEach(function (base, i) {
         var osc = ctx.createOscillator();
@@ -339,29 +392,30 @@
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.052);
         osc.connect(g);
         g.connect(out);
+        if (out === dest) cleanNode(osc, g);
+        if (i === 0) firstOsc = osc;
         osc.start(t0);
-        osc.stop(t0 + 0.056);
+        osc.stop(t0 + 0.058);
       });
 
-      var len = Math.floor(ctx.sampleRate * 0.018);
-      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      var ch = buf.getChannelData(0);
-      for (var k = 0; k < len; k++) {
-        ch[k] = (Math.random() * 2 - 1) * (1 - k / len);
+      var buf = getNoise(ctx);
+      if (buf) {
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        var bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1380 * p;
+        bp.Q.value = 2.3;
+        var ng = ctx.createGain();
+        ng.gain.setValueAtTime(Math.max(0.001, e * 0.38), t0);
+        ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.018);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(out);
+        if (out === dest) cleanNode(src, ng);
+        src.start(t0, 0, 0.02);
       }
-      var src = ctx.createBufferSource();
-      src.buffer = buf;
-      var bp = ctx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = 1380 * p;
-      bp.Q.value = 2.3;
-      var ng = ctx.createGain();
-      ng.gain.setValueAtTime(Math.max(0.001, e * 0.38), t0);
-      ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.018);
-      src.connect(bp);
-      bp.connect(ng);
-      ng.connect(out);
-      src.start(t0);
+      if (out !== dest && firstOsc) cleanNode(firstOsc, out);
     });
   }
 
@@ -552,6 +606,7 @@
     leftFlat: true,
     rightFlat: false,
     rafId: null,
+    fxTimers: [],
     poseL: { x: 0, y: 0, rz: -14, flat: true },
     poseR: { x: 0, y: 0, rz: 14, flat: false }
   };
@@ -582,6 +637,10 @@
     if (sbState.rafId !== null) {
       cancelAnimationFrame(sbState.rafId);
       sbState.rafId = null;
+    }
+    if (sbState.fxTimers && sbState.fxTimers.length) {
+      for (var i = 0; i < sbState.fxTimers.length; i++) clearTimeout(sbState.fxTimers[i]);
+      sbState.fxTimers = [];
     }
     sbState.busy = false;
   }
@@ -799,12 +858,12 @@
   }
 
   function buildCopperCoin3dHtml(idx) {
-    var html = '<div class="ly-face back">' + copperFaceSvg(true, idx) + '</div>';
+    var html = '<div class="ly-face back">' + copperFaceSvg(true, idx) + '<div class="ly-glint" id="lyGlintB' + idx + '"></div></div>';
     for (var i = 0; i < LY_SLICES.length; i++) {
       var s = LY_SLICES[i];
       html += '<div class="ly-edge" style="transform:translateZ(' + s.z + 'px)">' + copperEdgeSvg(s.color) + '</div>';
     }
-    html += '<div class="ly-face front">' + copperFaceSvg(false, idx) + '</div>';
+    html += '<div class="ly-face front">' + copperFaceSvg(false, idx) + '<div class="ly-glint" id="lyGlintF' + idx + '"></div></div>';
     return html;
   }
 
@@ -838,7 +897,29 @@
     }
   }
 
-  function applyLyCoinTransform(coinEl, shadowEl, x, y, z, rx, ry, rz) {
+  function updateLyCoinGlint(idx, rx, ry) {
+    var gf = document.getElementById("lyGlintF" + idx);
+    var gb = document.getElementById("lyGlintB" + idx);
+    if (!gf && !gb) return;
+    var rRad = (rx * Math.PI) / 180;
+    var yRad = (ry * Math.PI) / 180;
+    var s = Math.min(1, Math.hypot(Math.sin(rRad), Math.sin(yRad) * 0.9));
+    var op = (s * 0.52).toFixed(3);
+    var pos = (22 + ((Math.sin(rRad) + 1) * 0.5) * 56).toFixed(1) + "%";
+    var deg = (125 + Math.sin(yRad) * 44).toFixed(1) + "deg";
+    if (gf) {
+      gf.style.opacity = op;
+      gf.style.setProperty("--ly-gpos", pos);
+      gf.style.setProperty("--ly-gdeg", deg);
+    }
+    if (gb) {
+      gb.style.opacity = op;
+      gb.style.setProperty("--ly-gpos", pos);
+      gb.style.setProperty("--ly-gdeg", deg);
+    }
+  }
+
+  function applyLyCoinTransform(coinEl, shadowEl, x, y, z, rx, ry, rz, idx) {
     if (coinEl) {
       // 严禁在 preserve-3d 容器自身设置 filter，避免 CSS 规范强制扁平化导致最后一帧"变脸"
       var scale = 1 + Math.max(0, z) * 0.0017;
@@ -848,6 +929,7 @@
         "rotateZ(" + rz.toFixed(1) + "deg) " +
         "rotateX(" + rx.toFixed(1) + "deg) " +
         "rotateY(" + ry.toFixed(1) + "deg)";
+      if (typeof idx === "number") updateLyCoinGlint(idx, rx, ry);
     }
     if (shadowEl) {
       var shScale = Math.max(0.42, 1 - z / 250);
@@ -911,14 +993,24 @@
     var body = document.getElementById("oracleBody");
     var done = lyState.rows.length >= 6;
 
+    var lastRow = lyState.rows.length > 0 ? lyState.rows[lyState.rows.length - 1] : null;
+    var sealHtml = "";
+    if (lastRow) {
+      var rIdx = lyState.rows.length - 1;
+      var yTxt = data.yaoName(rIdx, lastRow.val) + " · " + (lastRow.moving ? (lastRow.val === 1 ? "老阳动 ○" : "老阴动 ×") : (lastRow.val === 1 ? "少阳 —" : "少阴 - -"));
+      sealHtml = '<div class="o-stage-seal ' + (lastRow.moving ? "crimson" : "mid") + '" id="lyStageSeal">第 ' + lyState.rows.length + ' 爻：' + yTxt + '</div>';
+    } else {
+      sealHtml = '<div class="o-stage-seal hidden" id="lyStageSeal"></div>';
+    }
+
     body.innerHTML =
       '<div class="oracle-hero">' +
       '  <h2 class="oracle-title">六爻摇卦</h2>' +
       '  <p class="oracle-sub">三枚古铜钱诚心六掷，自下而上成卦（背为阳3，字为阴2）</p>' +
       '</div>' +
       '<div class="o-card">' +
-      '  <input class="o-input" id="lyQuestion" type="text" maxlength="80" placeholder="心中默念所问之事，如：近期事业发展如何？（选填）" value="' + escHtml(lyState.question) + '">' +
-      '  <div class="ly-stage" id="lyStage" title="点击摇卦">' + coinHtml(0) + coinHtml(1) + coinHtml(2) + '</div>' +
+      '  <input class="o-input" id="lyQuestion" type="text" maxlength="80" placeholder="心中默念所问之事，如：近期事业发展如何？（选填，回车即摇）" value="' + escHtml(lyState.question) + '">' +
+      '  <div class="ly-stage" id="lyStage" title="点击摇卦">' + sealHtml + coinHtml(0) + coinHtml(1) + coinHtml(2) + '</div>' +
       '  <div class="o-btn-row" id="lyButtonsMount">' + buildLiuyaoButtonsHtml() + '</div>' +
       '</div>' +
       '<div class="o-card" id="lyLinesMount">' + buildLiuyaoRowsHtml() + '</div>' +
@@ -930,17 +1022,51 @@
       applyLyCoinTransform(
         document.getElementById("lyCoin" + i),
         document.getElementById("lyShadow" + i),
-        p.x, p.y, 0, p.yang ? 180 : 0, 0, p.rz
+        p.x, p.y, 0, p.yang ? 180 : 0, 0, p.rz, i
       );
     }
 
     var qEl = document.getElementById("lyQuestion");
     qEl.addEventListener("input", function () { lyState.question = this.value; });
+    qEl.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        qEl.blur();
+        if (!lyState.busy && lyState.rows.length < 6) shakeOneYao(false);
+      }
+    });
     var stageEl = document.getElementById("lyStage");
     if (stageEl) {
       stageEl.addEventListener("click", function () {
         if (!lyState.busy && lyState.rows.length < 6) shakeOneYao(false);
       });
+      if (window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+        stageEl.addEventListener("pointermove", function (ev) {
+          if (lyState.busy) return;
+          var rect = stageEl.getBoundingClientRect();
+          var nx = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width) * 2 - 1));
+          var ny = Math.max(-1, Math.min(1, ((ev.clientY - rect.top) / rect.height) * 2 - 1));
+          for (var hi = 0; hi < 3; hi++) {
+            var hp = lyState.poses[hi];
+            applyLyCoinTransform(
+              document.getElementById("lyCoin" + hi),
+              document.getElementById("lyShadow" + hi),
+              hp.x, hp.y, 0, (hp.yang ? 180 : 0) - ny * 11, nx * 12, hp.rz, hi
+            );
+          }
+        });
+        stageEl.addEventListener("pointerleave", function () {
+          if (lyState.busy) return;
+          for (var hi = 0; hi < 3; hi++) {
+            var hp = lyState.poses[hi];
+            applyLyCoinTransform(
+              document.getElementById("lyCoin" + hi),
+              document.getElementById("lyShadow" + hi),
+              hp.x, hp.y, 0, hp.yang ? 180 : 0, 0, hp.rz, hi
+            );
+          }
+        });
+      }
     }
     bindLiuyaoButtons();
   }
@@ -1048,7 +1174,8 @@
         var b = plan.bouncers[i];
         if (bt >= b.t1 && !b.fired) {
           b.fired = true;
-          if (onHit) onHit(b.energy, i, plan);
+          // 仅在实时触地窗口（95ms 内）发声，避免后台切回跳帧时多段音效同帧叠加爆音
+          if (onHit && (bt - b.t1) < 95) onHit(b.energy, i, plan);
         }
         if (bt >= b.t0 && bt < b.t1) {
           segIdx = i;
@@ -1091,7 +1218,7 @@
     for (var j = 0; j < plan.bouncers.length; j++) {
       if (!plan.bouncers[j].fired) {
         plan.bouncers[j].fired = true;
-        if (onHit) onHit(plan.bouncers[j].energy, j, plan);
+        if (onHit && (bt - plan.bouncers[j].t1) < 95) onHit(plan.bouncers[j].energy, j, plan);
       }
     }
 
@@ -1101,11 +1228,11 @@
       var wu = wt / plan.wobbleDur;
       if (!plan.rimTick1 && wu >= 0.25) {
         plan.rimTick1 = true;
-        playCopperHit(0.11, plan.baseFreq * 1.06, plan.pan, true);
+        if (wu < 0.54) playCopperHit(0.11, plan.baseFreq * 1.06, plan.pan, true);
       }
       if (!plan.rimTick2 && wu >= 0.58) {
         plan.rimTick2 = true;
-        playCopperHit(0.06, plan.baseFreq * 1.09, plan.pan, true);
+        if (wu < 0.92) playCopperHit(0.06, plan.baseFreq * 1.09, plan.pan, true);
       }
       var damp = Math.pow(1 - wu, 2.0);
       var phase = wu * Math.PI * 6;
@@ -1137,13 +1264,24 @@
       applyLyCoinTransform(
         document.getElementById("lyCoin" + i),
         document.getElementById("lyShadow" + i),
-        p.endX, p.endY, 0, coins[i] ? 180 : 0, 0, p.endRz
+        p.endX, p.endY, 0, coins[i] ? 180 : 0, 0, p.endRz, i
       );
       setLyLabelState(document.getElementById("lyCoinLbl" + i), coins[i] ? "yang" : "yin");
     }
 
     lyState.rows.push({ val: val, moving: moving, sum: sum, coins: coins });
     lyState.busy = false;
+
+    var rIdx = lyState.rows.length - 1;
+    var sealEl = document.getElementById("lyStageSeal");
+    if (sealEl) {
+      var yTxt = data.yaoName(rIdx, val) + " · " + (moving ? (val === 1 ? "老阳动 ○" : "老阴动 ×") : (val === 1 ? "少阳 —" : "少阴 - -"));
+      sealEl.className = "o-stage-seal " + (moving ? "crimson" : "mid");
+      sealEl.textContent = "第 " + lyState.rows.length + " 爻：" + yTxt;
+      sealEl.style.animation = "none";
+      void sealEl.offsetWidth;
+      sealEl.style.animation = "";
+    }
 
     // 原地更新按钮、排盘与结果卡，绝不重建舞台导致铜钱闪跳
     var btnsMount = document.getElementById("lyButtonsMount");
@@ -1164,7 +1302,11 @@
       }
       var resEl = document.getElementById("lyResultCard");
       if (resEl && resEl.scrollIntoView) {
-        setTimeout(function () { resEl.scrollIntoView({ behavior: "smooth", block: "start" }); }, 140);
+        setTimeout(function () {
+          if (overlay.classList.contains("open") && activeTab === "liuyao") {
+            resEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }, 140);
       }
     } else if (autoContinue && activeTab === "liuyao" && overlay.classList.contains("open")) {
       lyState.autoTimer = setTimeout(function () {
@@ -1256,7 +1398,7 @@
       }
       for (var k = 0; k < 3; k++) {
         var pose = evalLyCoinAt(plans[k], elapsed, onCoinHit);
-        applyLyCoinTransform(coinEls[k], shEls[k], pose.x, pose.y, pose.z, pose.rx, pose.ry, pose.rz);
+        applyLyCoinTransform(coinEls[k], shEls[k], pose.x, pose.y, pose.z, pose.rx, pose.ry, pose.rz, k);
       }
       if (elapsed < maxDur) {
         lyState.rafId = requestAnimationFrame(step);
@@ -1435,19 +1577,25 @@
       mhState.lastTs = now;
 
       if (mhState.animMode === "idle" || mhState.animMode === "locked") {
+        if (document.hidden) {
+          mhState.rafId = null;
+          return;
+        }
         if (mhState.animMode === "idle") {
           mhState.outerDeg = (mhState.outerDeg + dt * 9) % 360;
         }
         mhState.midDeg = (mhState.midDeg - dt * (mhState.animMode === "locked" ? 7 : 15)) % 360;
         mhState.coreDeg = (mhState.coreDeg + dt * (mhState.animMode === "locked" ? 10 : 20)) % 360;
-        mhState.tiltX = 28 + Math.sin(now * 0.0009) * 3.0;
-        mhState.tiltY = Math.cos(now * 0.0007) * 3.5;
+        var baseTx = 28 + Math.sin(now * 0.0009) * 3.0;
+        var baseTy = Math.cos(now * 0.0007) * 3.5;
+        mhState.tiltX = baseTx + (mhState.hoverTx || 0);
+        mhState.tiltY = baseTy + (mhState.hoverTy || 0);
         applyMeihuaTransforms();
         mhState.rafId = requestAnimationFrame(tick);
         return;
       }
 
-      // 演易三阶段物理旋盘（easeOutQuart 减速对齐 12 点钟上卦金针）
+      // 演易三阶段物理旋盘（easeOutQuart 减速对齐 12 点钟上卦金针 + 45° 棘轮刻度音效）
       var elapsed = now - mhState.spinStart;
       var dur = mhState.spinDur;
       var u = Math.min(1, elapsed / dur);
@@ -1461,6 +1609,17 @@
         mhState.tiltX = 28 + pulse * 10;
         mhState.tiltY = Math.sin(u * Math.PI * 2) * 8 * (1 - u);
         applyMeihuaTransforms();
+
+        // 每越过一个 45° 卦位刻度发出清脆棘轮声，随转速自然变慢
+        var curSlot = Math.floor((mhState.outerDeg + 22.5) / 45);
+        if (sp.lastSlot !== undefined && curSlot !== sp.lastSlot) {
+          sp.lastSlot = curSlot;
+          if (!document.hidden && u < 0.985) {
+            playCompassTick(Math.pow(1 - u, 1.4));
+          }
+        } else if (sp.lastSlot === undefined) {
+          sp.lastSlot = curSlot;
+        }
 
         if (!sp.midWave && u >= 0.48) {
           sp.midWave = true;
@@ -1507,7 +1666,11 @@
           }
           var card = document.getElementById("mhResultCard");
           if (card && card.scrollIntoView) {
-            setTimeout(function () { card.scrollIntoView({ behavior: "smooth", block: "start" }); }, 140);
+            setTimeout(function () {
+              if (overlay.classList.contains("open") && activeTab === "meihua") {
+                card.scrollIntoView({ behavior: "smooth", block: "start" });
+              }
+            }, 140);
           }
         }
       }
@@ -1597,6 +1760,32 @@
     if (n3El) n3El.addEventListener("input", function () { mhState.n3 = this.value; });
     if (txEl) txEl.addEventListener("input", function () { mhState.text = this.value; });
 
+    [qEl, n1El, n2El, n3El, txEl].forEach(function (inp) {
+      if (!inp) return;
+      inp.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          inp.blur();
+          castMeihua();
+        }
+      });
+    });
+
+    var mhStageEl = document.getElementById("mhStage");
+    if (mhStageEl && window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      mhStageEl.addEventListener("pointermove", function (ev) {
+        var rect = mhStageEl.getBoundingClientRect();
+        var nx = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width) * 2 - 1));
+        var ny = Math.max(-1, Math.min(1, ((ev.clientY - rect.top) / rect.height) * 2 - 1));
+        mhState.hoverTx = -ny * 9;
+        mhState.hoverTy = nx * 11;
+      });
+      mhStageEl.addEventListener("pointerleave", function () {
+        mhState.hoverTx = 0;
+        mhState.hoverTy = 0;
+      });
+    }
+
     var randBtn = document.getElementById("mhRandBtn");
     if (randBtn) {
       randBtn.addEventListener("click", function () {
@@ -1660,14 +1849,20 @@
       basis = "时起（年支" + yNum + " + " + mNum + "月" + dNum + "日 + " + getShichenName(shichen) + "时）";
     } else {
       var txt = (mhState.text || "").trim() || (mhState.question || "").trim() || "梅花易数";
-      var half = Math.max(1, Math.floor(txt.length / 2));
+      // 使用 Array.from + codePointAt 完整支持 Emoji 与生僻扩展汉字，杜绝拆裂 UTF-16 代理对
+      var cps = Array.from(txt);
       var s1 = 0;
       var s2 = 0;
-      for (var i = 0; i < txt.length; i++) {
-        var code = txt.charCodeAt(i);
-        if (i < half) s1 += code; else s2 += code;
+      if (cps.length === 1) {
+        s1 = cps[0].codePointAt(0) || 1;
+        s2 = s1 + shichen;
+      } else {
+        var half = Math.floor(cps.length / 2);
+        for (var i = 0; i < cps.length; i++) {
+          var cp = cps[i].codePointAt(0) || 1;
+          if (i < half) s1 += cp; else s2 += cp;
+        }
       }
-      if (s2 === 0) s2 = s1 + shichen;
       upperId = mod1(s1, 8);
       lowerId = mod1(s2, 8);
       movingIdx = mod1(s1 + s2 + shichen, 6) - 1;
@@ -1815,6 +2010,23 @@
     );
   }
 
+  function buildShengbeiSealHtml(last) {
+    if (!last) return '<div class="o-stage-seal hidden" id="sbStageSeal"></div>';
+    var cls = "good";
+    var txt = "圣杯 · 允准";
+    if (last.type === "sheng") {
+      cls = last.tripleHit ? "crimson" : "good";
+      txt = last.tripleHit ? "三圣杯 · 大吉获允" : "圣杯 · 阴阳相合";
+    } else if (last.type === "xiao") {
+      cls = "mid";
+      txt = "笑杯 · 微笑待定";
+    } else {
+      cls = "bad";
+      txt = "阴杯 · 暂缓复盘";
+    }
+    return '<div class="o-stage-seal ' + cls + '" id="sbStageSeal">' + txt + '</div>';
+  }
+
   function renderShengbei() {
     var body = document.getElementById("oracleBody");
 
@@ -1832,8 +2044,9 @@
       '    <button class="mh-mode-btn' + (sbState.mode === "single" ? " active" : "") + '" style="' + (sbState.mode === "single" ? "color:#ff9b8a" : "") + '" data-sb="single" type="button">单次掷筊</button>' +
       '    <button class="mh-mode-btn' + (sbState.mode === "three" ? " active" : "") + '" style="' + (sbState.mode === "three" ? "color:#ff9b8a" : "") + '" data-sb="three" type="button">三圣杯祈愿</button>' +
       '  </div>' +
-      '  <input class="o-input" id="sbQuestion" type="text" maxlength="80" placeholder="输入所求之事，如：此事现在去做是否合适？（选填）" value="' + escHtml(sbState.question) + '">' +
+      '  <input class="o-input" id="sbQuestion" type="text" maxlength="80" placeholder="输入所求之事，如：此事现在去做是否合适？（选填，回车即掷）" value="' + escHtml(sbState.question) + '">' +
       '  <div class="sb-stage" id="sbStage" title="点击掷筊">' +
+      buildShengbeiSealHtml(sbState.last) +
       '    <div class="sb-cup-slot">' +
       '      <div class="sb-cup-arena">' +
       '        <div class="sb-shadow" id="sbShadowL"></div>' +
@@ -1889,9 +2102,53 @@
         renderShengbei();
       });
     }
-    document.getElementById("sbQuestion").addEventListener("input", function () { sbState.question = this.value; });
+    var sbQEl = document.getElementById("sbQuestion");
+    sbQEl.addEventListener("input", function () { sbState.question = this.value; });
+    sbQEl.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        sbQEl.blur();
+        tossShengbei();
+      }
+    });
     document.getElementById("sbTossBtn").addEventListener("click", tossShengbei);
-    document.getElementById("sbStage").addEventListener("click", tossShengbei);
+    var sbStageEl = document.getElementById("sbStage");
+    sbStageEl.addEventListener("click", tossShengbei);
+    if (window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      sbStageEl.addEventListener("pointermove", function (ev) {
+        if (sbState.busy) return;
+        var rect = sbStageEl.getBoundingClientRect();
+        var nx = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width) * 2 - 1));
+        var ny = Math.max(-1, Math.min(1, ((ev.clientY - rect.top) / rect.height) * 2 - 1));
+        applyCupTransform(
+          document.getElementById("sbCupL"),
+          document.getElementById("sbShadowL"),
+          sbState.poseL.x, sbState.poseL.y, 0,
+          (sbState.poseL.flat ? 0 : 180) - ny * 10, nx * 11, sbState.poseL.rz
+        );
+        applyCupTransform(
+          document.getElementById("sbCupR"),
+          document.getElementById("sbShadowR"),
+          sbState.poseR.x, sbState.poseR.y, 0,
+          (sbState.poseR.flat ? 0 : 180) - ny * 10, nx * 11, sbState.poseR.rz
+        );
+      });
+      sbStageEl.addEventListener("pointerleave", function () {
+        if (sbState.busy) return;
+        applyCupTransform(
+          document.getElementById("sbCupL"),
+          document.getElementById("sbShadowL"),
+          sbState.poseL.x, sbState.poseL.y, 0,
+          sbState.poseL.flat ? 0 : 180, 0, sbState.poseL.rz
+        );
+        applyCupTransform(
+          document.getElementById("sbCupR"),
+          document.getElementById("sbShadowR"),
+          sbState.poseR.x, sbState.poseR.y, 0,
+          sbState.poseR.flat ? 0 : 180, 0, sbState.poseR.rz
+        );
+      });
+    }
     document.getElementById("sbResetBtn").addEventListener("click", function () {
       cancelShengbeiAnim();
       sbState.sCount = 0;
@@ -2015,7 +2272,8 @@
         var b = plan.bouncers[i];
         if (bt >= b.t1 && !b.fired) {
           b.fired = true;
-          if (onHit) onHit(b.energy, i, plan);
+          // 仅在实时触地窗口（95ms 内）发声，避免后台切回跳帧时多段音效同帧叠加爆音
+          if (onHit && (bt - b.t1) < 95) onHit(b.energy, i, plan);
         }
         if (bt >= b.t0 && bt < b.t1) {
           segIdx = i;
@@ -2061,7 +2319,7 @@
     for (var j = 0; j < plan.bouncers.length; j++) {
       if (!plan.bouncers[j].fired) {
         plan.bouncers[j].fired = true;
-        if (onHit) onHit(plan.bouncers[j].energy, j, plan);
+        if (onHit && (bt - plan.bouncers[j].t1) < 95) onHit(plan.bouncers[j].energy, j, plan);
       }
     }
 
@@ -2073,7 +2331,7 @@
         // 阳面朝上（弧背着地）→ 阻尼摇篮轻晃后停稳
         if (!plan.wobbleTapFired && wu >= 0.32) {
           plan.wobbleTapFired = true;
-          playWoodHit(0.05, plan.pitch * 0.92, plan.pan);
+          if (wu < 0.75) playWoodHit(0.05, plan.pitch * 0.92, plan.pan);
         }
         var damp = Math.pow(1 - wu, 2.2);
         var osc = Math.sin(wu * Math.PI * 5);
@@ -2157,9 +2415,19 @@
       sbState.poseR.rz
     );
 
-    // 原地更新标签、指示灯、统计栏、结果卡片，绝不重建舞台
+    // 原地更新标签、舞台印章、指示灯、统计栏、结果卡片，绝不重建舞台
     setTagState(document.getElementById("sbTagL"), leftFlat ? "flat" : "convex");
     setTagState(document.getElementById("sbTagR"), rightFlat ? "flat" : "convex");
+    var sbSeal = document.getElementById("sbStageSeal");
+    if (sbSeal) {
+      var sCls = type === "sheng" ? (tripleHit ? "crimson" : "good") : (type === "xiao" ? "mid" : "bad");
+      var sTxt = type === "sheng" ? (tripleHit ? "三圣杯 · 大吉获允" : "圣杯 · 阴阳相合") : (type === "xiao" ? "笑杯 · 微笑待定" : "阴杯 · 暂缓复盘");
+      sbSeal.className = "o-stage-seal " + sCls;
+      sbSeal.textContent = sTxt;
+      sbSeal.style.animation = "none";
+      void sbSeal.offsetWidth;
+      sbSeal.style.animation = "";
+    }
     var lampsMount = document.getElementById("sbLampsMount");
     if (lampsMount) lampsMount.innerHTML = buildShengbeiLampsHtml();
     var statsMount = document.getElementById("sbStatsMount");
@@ -2182,12 +2450,16 @@
       playShengbeiCelebration();
       if (bridge.emitOracleBurst) {
         bridge.emitOracleBurst(cx, cy, 108, "crimson");
-        setTimeout(function () {
-          if (bridge.emitOracleBurst) bridge.emitOracleBurst(cx - 56, cy - 16, 76, "gold");
-        }, 180);
-        setTimeout(function () {
-          if (bridge.emitOracleBurst) bridge.emitOracleBurst(cx + 56, cy - 16, 76, "amber");
-        }, 340);
+        sbState.fxTimers.push(setTimeout(function () {
+          if (overlay.classList.contains("open") && activeTab === "shengbei" && bridge.emitOracleBurst) {
+            bridge.emitOracleBurst(cx - 56, cy - 16, 76, "gold");
+          }
+        }, 180));
+        sbState.fxTimers.push(setTimeout(function () {
+          if (overlay.classList.contains("open") && activeTab === "shengbei" && bridge.emitOracleBurst) {
+            bridge.emitOracleBurst(cx + 56, cy - 16, 76, "amber");
+          }
+        }, 340));
       } else if (bridge.emitBurst) {
         bridge.emitBurst(cx, cy, 90, false);
       }
@@ -2201,6 +2473,8 @@
     if (sbState.busy) return;
     sbState.busy = true;
     primeAudio();
+    var sbSeal = document.getElementById("sbStageSeal");
+    if (sbSeal) sbSeal.className = "o-stage-seal hidden";
     if (sbState.mode === "three" && sbState.streak >= 3) {
       sbState.streak = 0;
       var lm = document.getElementById("sbLampsMount");
@@ -2315,8 +2589,28 @@
     });
   }
   window.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && overlay.classList.contains("open")) {
+    if (!overlay.classList.contains("open")) return;
+    if (e.key === "Escape") {
       closeOracle();
+      return;
+    }
+    // 在占卜页按空格键即可快捷摇卦 / 演易 / 掷筊（输入框焦点内除外）
+    var tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
+    if (e.code === "Space" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "BUTTON") {
+      e.preventDefault();
+      if (activeTab === "liuyao") {
+        if (!lyState.busy && lyState.rows.length < 6) shakeOneYao(false);
+      } else if (activeTab === "meihua") {
+        castMeihua();
+      } else if (activeTab === "shengbei") {
+        tossShengbei();
+      }
+    }
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && overlay.classList.contains("open") && activeTab === "meihua") {
+      startMeihuaLoop();
     }
   });
 
