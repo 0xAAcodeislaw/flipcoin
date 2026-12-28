@@ -1071,16 +1071,16 @@
     bindLiuyaoButtons();
   }
 
-  function planLyCoin(idx, startPose, targetYang, maxScatterX, fast, staggerDelay) {
+  function planLyCoin(idx, startPose, targetYang, maxScatterX, fast, staggerDelay, isSuspenseCoin) {
     var gatherX = idx === 0 ? 34 : (idx === 2 ? -34 : (Math.random() * 8 - 4));
     var gatherY = -6 + (Math.random() * 4 - 2);
-    var gatherZ = fast ? 18 : 26;
+    var gatherZ = fast ? 22 : 34;
     var gatherRz = (idx - 1) * -6;
     var gatherRy = idx === 0 ? 16 : (idx === 2 ? -16 : 0);
 
     var startRx = startPose.yang ? 180 : 0;
     var endBaseRx = targetYang ? 180 : 0;
-    var turns = fast ? (2 + Math.floor(Math.random() * 2)) : (3 + Math.floor(Math.random() * 3));
+    var turns = fast ? (3 + Math.floor(Math.random() * 2)) : (5 + Math.floor(Math.random() * 3));
     var endRx = endBaseRx + turns * 360;
 
     // Y 轴空中翻滚必须以 360° 整数倍收尾，避免正背面与标签错位
@@ -1091,14 +1091,14 @@
     var endY = (Math.random() * 2 - 1) * 10;
     var endRz = -36 + Math.random() * 72;
 
-    var d0 = (fast ? (320 + Math.random() * 90) : (460 + Math.random() * 120)) + staggerDelay;
-    var h0 = fast ? (86 + Math.random() * 28) : (112 + Math.random() * 36);
-    var d1 = fast ? (130 + Math.random() * 35) : (195 + Math.random() * 45);
-    var h1 = fast ? (24 + Math.random() * 12) : (34 + Math.random() * 16);
-    var d2 = fast ? (80 + Math.random() * 24) : (120 + Math.random() * 32);
-    var h2 = fast ? (8 + Math.random() * 5) : (12 + Math.random() * 7);
-    var d3 = fast ? (46 + Math.random() * 14) : (70 + Math.random() * 22);
-    var h3 = 4 + Math.random() * 2;
+    var d0 = (fast ? (400 + Math.random() * 90) : (680 + Math.random() * 100)) + staggerDelay;
+    var h0 = (fast ? (98 + Math.random() * 26) : (138 + Math.random() * 34)) + (isSuspenseCoin && !fast ? 18 : 0);
+    var d1 = fast ? (165 + Math.random() * 40) : (275 + Math.random() * 60);
+    var h1 = fast ? (28 + Math.random() * 12) : (44 + Math.random() * 18);
+    var d2 = fast ? (105 + Math.random() * 25) : (175 + Math.random() * 40);
+    var h2 = fast ? (10 + Math.random() * 5) : (18 + Math.random() * 8);
+    var d3 = fast ? (60 + Math.random() * 18) : (105 + Math.random() * 30);
+    var h3 = fast ? (4 + Math.random() * 2) : (6 + Math.random() * 4);
 
     var bouncers = [
       { dur: d0, h: h0, energy: 0.72 + Math.random() * 0.18 },
@@ -1115,14 +1115,15 @@
       bouncers[i].fired = false;
     }
 
-    var gatherDur = fast ? 115 : 260;
+    var gatherDur = fast ? 200 : 620;
     var bounceTotal = t;
-    var wobbleDur = fast ? 110 : 260;
+    var wobbleDur = fast ? 210 : (600 + (isSuspenseCoin ? 150 : Math.floor(Math.random() * 90)));
     var baseFreqs = [2320, 2580, 2440];
     var pans = [-0.45, 0, 0.45];
 
     return {
       idx: idx,
+      fast: fast,
       gatherDur: gatherDur,
       startPose: startPose,
       startRx: startRx,
@@ -1147,7 +1148,9 @@
       hitKick: (Math.random() < 0.5 ? 1 : -1) * (16 + Math.random() * 10),
       rimSign: Math.random() < 0.5 ? -1 : 1,
       rimTick1: false,
-      rimTick2: false
+      rimTick2: false,
+      rimTick3: false,
+      labelRevealed: false
     };
   }
 
@@ -1155,12 +1158,13 @@
     var gDur = plan.gatherDur;
     if (elapsed <= gDur) {
       var u = easeInOutQuad(Math.max(0, elapsed / gDur));
-      var shake = Math.sin(u * Math.PI * 5) * (1 - u * 0.25) * 6.5;
+      var shakeFreq = plan.fast ? 5 : 10;
+      var shake = Math.sin(u * Math.PI * shakeFreq) * (1 - u * 0.25) * 6.5;
       return {
         x: plan.startPose.x + (plan.gatherX - plan.startPose.x) * u + shake * 0.5,
-        y: plan.startPose.y + (plan.gatherY - plan.startPose.y) * u + Math.cos(u * Math.PI * 5) * 2.2,
-        z: plan.gatherZ * u + Math.abs(Math.sin(u * Math.PI * 5)) * 4.5,
-        rx: plan.startRx + Math.sin(u * Math.PI * 5) * 8,
+        y: plan.startPose.y + (plan.gatherY - plan.startPose.y) * u + Math.cos(u * Math.PI * shakeFreq) * 2.2,
+        z: plan.gatherZ * u + Math.abs(Math.sin(u * Math.PI * shakeFreq)) * 4.5,
+        rx: plan.startRx + Math.sin(u * Math.PI * shakeFreq) * 8,
         ry: plan.gatherRy * u + shake * 0.9,
         rz: plan.startPose.rz + (plan.gatherRz - plan.startPose.rz) * u + shake * 0.9
       };
@@ -1195,7 +1199,7 @@
       var rx, ry;
       if (bt < spinDur) {
         var rU = Math.min(1, bt / spinDur);
-        rx = plan.startRx + (plan.endRx - plan.startRx) * (1 - Math.pow(1 - rU, 2.35));
+        rx = plan.startRx + (plan.endRx - plan.startRx) * (1 - Math.pow(1 - rU, 2.55));
       } else if (segIdx === 2) {
         rx = plan.endRx + plan.hitKick * 0.32 * Math.sin(su * Math.PI);
       } else {
@@ -1222,27 +1226,31 @@
       }
     }
 
-    // 阶段 3：铜钱边缘进动晃动落平（Euler 盘微晃）
+    // 阶段 3：铜钱边缘加速进动晃动落平（Euler 盘悬念收尾，振幅始终 <= 19° << 90° 绝不变脸）
     var wt = bt - plan.bounceTotal;
     if (wt < plan.wobbleDur) {
       var wu = wt / plan.wobbleDur;
-      if (!plan.rimTick1 && wu >= 0.25) {
+      if (!plan.rimTick1 && wu >= 0.22) {
         plan.rimTick1 = true;
-        if (wu < 0.54) playCopperHit(0.11, plan.baseFreq * 1.06, plan.pan, true);
+        if (wu < 0.42) playCopperHit(0.13, plan.baseFreq * 1.05, plan.pan, true);
       }
-      if (!plan.rimTick2 && wu >= 0.58) {
+      if (!plan.rimTick2 && wu >= 0.48) {
         plan.rimTick2 = true;
-        if (wu < 0.92) playCopperHit(0.06, plan.baseFreq * 1.09, plan.pan, true);
+        if (wu < 0.68) playCopperHit(0.08, plan.baseFreq * 1.08, plan.pan, true);
       }
-      var damp = Math.pow(1 - wu, 2.0);
-      var phase = wu * Math.PI * 6;
+      if (!plan.rimTick3 && wu >= 0.72) {
+        plan.rimTick3 = true;
+        if (wu < 0.94) playCopperHit(0.045, plan.baseFreq * 1.11, plan.pan, true);
+      }
+      var damp = Math.pow(1 - wu, 1.85);
+      var phase = Math.pow(wu, 1.35) * Math.PI * 11;
       return {
         x: plan.endX,
         y: plan.endY,
-        z: damp * 2.2,
-        rx: plan.endRx + Math.cos(phase) * 14 * damp,
-        ry: plan.endRy + Math.sin(phase) * 14 * damp * plan.rimSign,
-        rz: plan.endRz + Math.sin(phase * 0.5) * 2.4 * damp
+        z: damp * 2.6,
+        rx: plan.endRx + Math.cos(phase) * 19 * damp,
+        ry: plan.endRy + Math.sin(phase) * 19 * damp * plan.rimSign,
+        rz: plan.endRz + Math.sin(phase * 0.5) * 2.8 * damp
       };
     }
 
@@ -1334,6 +1342,9 @@
     if (sBtn) sBtn.disabled = true;
     if (aBtn) aBtn.disabled = true;
 
+    var lySeal = document.getElementById("lyStageSeal");
+    if (lySeal) lySeal.className = "o-stage-seal hidden";
+
     var coinEls = [];
     var shEls = [];
     for (var i = 0; i < 3; i++) {
@@ -1346,7 +1357,7 @@
     var stageW = stage ? stage.clientWidth : 480;
     var maxScatterX = stageW < 400 ? 6 : 16;
 
-    // 随机打乱三枚铜钱主抛先后落地错落顺序（55–115ms 间隔）
+    // 随机打乱三枚铜钱错落落定顺序，拉大第 3 枚「决胜钱」悬念间隔
     var order = [0, 1, 2];
     for (var sh = order.length - 1; sh > 0; sh--) {
       var sw = Math.floor(Math.random() * (sh + 1));
@@ -1355,17 +1366,23 @@
       order[sw] = tmp;
     }
     var staggers = [0, 0, 0];
-    staggers[order[1]] = 55 + Math.random() * 25;
-    staggers[order[2]] = staggers[order[1]] + 55 + Math.random() * 35;
+    if (autoContinue) {
+      staggers[order[1]] = 65 + Math.random() * 25;
+      staggers[order[2]] = staggers[order[1]] + 75 + Math.random() * 30;
+    } else {
+      staggers[order[1]] = 165 + Math.random() * 55;
+      staggers[order[2]] = staggers[order[1]] + 190 + Math.random() * 75;
+    }
+    var suspenseIdx = order[2];
 
     var plans = [
-      planLyCoin(0, lyState.poses[0], coins[0] === 1, maxScatterX, !!autoContinue, staggers[0]),
-      planLyCoin(1, lyState.poses[1], coins[1] === 1, maxScatterX, !!autoContinue, staggers[1]),
-      planLyCoin(2, lyState.poses[2], coins[2] === 1, maxScatterX, !!autoContinue, staggers[2])
+      planLyCoin(0, lyState.poses[0], coins[0] === 1, maxScatterX, !!autoContinue, staggers[0], suspenseIdx === 0),
+      planLyCoin(1, lyState.poses[1], coins[1] === 1, maxScatterX, !!autoContinue, staggers[1], suspenseIdx === 1),
+      planLyCoin(2, lyState.poses[2], coins[2] === 1, maxScatterX, !!autoContinue, staggers[2], suspenseIdx === 2)
     ];
     var maxDur = Math.max(plans[0].totalDur, plans[1].totalDur, plans[2].totalDur);
 
-    var shakeTimes = autoContinue ? [28, 72] : [45, 108, 165, 222];
+    var shakeTimes = autoContinue ? [42, 118, 175] : [75, 165, 250, 345, 440, 535];
     var shakeFired = [];
     for (var sf = 0; sf < shakeTimes.length; sf++) shakeFired.push(false);
 
@@ -1399,6 +1416,11 @@
       for (var k = 0; k < 3; k++) {
         var pose = evalLyCoinAt(plans[k], elapsed, onCoinHit);
         applyLyCoinTransform(coinEls[k], shEls[k], pose.x, pose.y, pose.z, pose.rx, pose.ry, pose.rz, k);
+        // 每枚铜钱各自落稳即刻点亮标签，层层揭晓悬念
+        if (!plans[k].labelRevealed && elapsed >= plans[k].totalDur) {
+          plans[k].labelRevealed = true;
+          setLyLabelState(document.getElementById("lyCoinLbl" + k), coins[k] ? "yang" : "yin");
+        }
       }
       if (elapsed < maxDur) {
         lyState.rafId = requestAnimationFrame(step);
@@ -1653,7 +1675,7 @@
           var tag = document.getElementById("mhResultTag");
           if (tag) {
             tag.classList.remove("empty");
-            tag.textContent = finished.mainHex.hex.symbol + " " + finished.mainHex.hex.name + " → " + finished.chgHex.hex.short;
+            tag.textContent = finished.mainHex.hex.symbol + " " + finished.mainHex.hex.name + " → " + finished.chgHex.hex.short + " · 下滑看解卦";
           }
           var resMount = document.getElementById("mhResultMount");
           if (resMount) resMount.innerHTML = buildMeihuaResultHtml(finished);
@@ -1664,14 +1686,7 @@
             var r2 = stEl.getBoundingClientRect();
             bridge.emitOracleBurst(r2.left + r2.width / 2, r2.top + r2.height / 2, 92, "jade");
           }
-          var card = document.getElementById("mhResultCard");
-          if (card && card.scrollIntoView) {
-            setTimeout(function () {
-              if (overlay.classList.contains("open") && activeTab === "meihua") {
-                card.scrollIntoView({ behavior: "smooth", block: "start" });
-              }
-            }, 140);
-          }
+          // 演易完成后保持页面焦点在 3D 罗盘动画上，不自动滚向下方解卦
         }
       }
       mhState.rafId = requestAnimationFrame(tick);
@@ -1703,7 +1718,7 @@
     }
 
     var tagText = mhState.result
-      ? (mhState.result.mainHex.hex.symbol + " " + mhState.result.mainHex.hex.name + " → " + mhState.result.chgHex.hex.short)
+      ? (mhState.result.mainHex.hex.symbol + " " + mhState.result.mainHex.hex.name + " → " + mhState.result.chgHex.hex.short + " · 下滑看解卦")
       : "点击罗盘或「演易起卦」推演";
 
     body.innerHTML =
@@ -1896,6 +1911,9 @@
     if (stageEl) {
       stageEl.classList.remove("is-locked");
       stageEl.classList.add("is-spinning");
+      if (stageEl.scrollIntoView) {
+        stageEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     }
     var outerRingEl = document.getElementById("mhOuterRing");
     if (outerRingEl) outerRingEl.innerHTML = buildCompassOuterSvg(null, null);
